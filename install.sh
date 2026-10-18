@@ -30,6 +30,7 @@ MODULES=(
   "12-hdmi-capture"
   "13-carplay"
   "14-settings-gui"
+  "15-lan-share"
 )
 
 usage() {
@@ -70,4 +71,7 @@ done
 
 echo
 ok "All requested modules complete."
-echo "Connect a client to '$HOTSPOT_SSID' and visit https://$DOMAIN"
+# Modules load config.env themselves (in their own subshell), so the installer
+# never had these in scope — under `set -u` the closing line died with
+# "HOTSPOT_SSID: unbound variable" after an otherwise successful run.
+echo "Connect a client to '${HOTSPOT_SSID:-your hotspot}' and visit https://${DOMAIN:-your domain}"

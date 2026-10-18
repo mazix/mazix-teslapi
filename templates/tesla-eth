@@ -1,0 +1,197 @@
+#!/bin/bash
+# tesla-eth — flip the wired port between two roles:
+#   normal : DHCP client. The cable feeds the Pi (home LAN / office / modem).
+#   share  : NetworkManager `shared`. The Pi feeds the cable with the iPhone
+#            tether's internet — the "modem died" case from module 15.
+#
+# Reboot-free by construction: the choice lives in the two NM profiles'
+# connection.autoconnect flags (persistent, so it also survives reboots) and
+# `nmcli connection up` applies it on the spot when a cable is present. With
+# no cable, the chosen profile simply arms itself for the next link-up.
+#
+# Only `switch` needs root; `status` / `mode` are plain nmcli reads so the
+# Settings GUI can poll them without touching sudo. `switch` re-execs itself
+# under NOPASSWD sudo (/etc/sudoers.d/tesla-eth) exactly like tesla-display.
+
+set -uo pipefail
+
+LAN_IFACE="eth0"
+SHARE_CON="eth-lan-share"
+NORMAL_CON=""          # empty = auto-detect the port's DHCP-client profile
+NORMAL_METRIC=700      # matches module 04: the tether (metric 100) keeps winning
+# shellcheck disable=SC1091
+[ -r /etc/default/tesla-eth ] && . /etc/default/tesla-eth
+
+LOG="/tmp/tesla-eth.log"
+log_step() { echo "[$(date '+%H:%M:%S.%3N')] pid=$$ $*" >> "$LOG" 2>&1; }
+
+usage() {
+    cat <<USAGE
+Usage:
+  tesla-eth switch normal|share   Apply the wired-port role now (and at boot)
+  tesla-eth status                Human-readable state
+  tesla-eth mode                  Prints just: normal | share | mixed | none
+
+  normal : $LAN_IFACE is a DHCP client — the cable feeds the Pi
+  share  : $LAN_IFACE serves NAT + DHCP + DNS — the Pi feeds the cable ($SHARE_CON)
+USAGE
+    exit 1
+}
+
+# nmcli -t escapes ':' in names; undo that.
+unescape() { sed 's/\\:/:/g'; }
+
+con_exists() { nmcli -t -f NAME connection show | unescape | grep -qx "$1"; }
+con_get()    { nmcli -g "$2" connection show "$1" 2>/dev/null; }
+
+# The port's non-shared ethernet profile. Honour an explicit NORMAL_CON,
+# otherwise pick the first ethernet profile bound to the port that isn't the
+# share profile and isn't itself in shared mode (NM's auto-created
+# "Wired connection N", normally).
+find_normal_con() {
+    if [ -n "$NORMAL_CON" ] && con_exists "$NORMAL_CON"; then
+        echo "$NORMAL_CON"
+        return 0
+    fi
+    local name
+    while IFS= read -r name; do
+        if [ -z "$name" ] || [ "$name" = "$SHARE_CON" ]; then continue; fi
+        [ "$(con_get "$name" connection.type)" = "802-3-ethernet" ] || continue
+        [ "$(con_get "$name" connection.interface-name)" = "$LAN_IFACE" ] || continue
+        [ "$(con_get "$name" ipv4.method)" != "shared" ] || continue
+        echo "$name"
+        return 0
+    done < <(nmcli -t -f NAME connection show | unescape)
+    return 1
+}
+
+# Like find_normal_con, but creates a DHCP-client profile if the port has none
+# (a fresh Pi where NM never auto-generated one, or a user who deleted it).
+ensure_normal_con() {
+    local name
+    if name=$(find_normal_con); then
+        echo "$name"
+        return 0
+    fi
+    name="${NORMAL_CON:-eth-normal}"
+    log_step "creating DHCP-client profile $name on $LAN_IFACE"
+    nmcli connection add type ethernet ifname "$LAN_IFACE" con-name "$name" \
+        autoconnect no -- ipv4.method auto ipv4.route-metric "$NORMAL_METRIC" \
+        ipv6.method auto >/dev/null || return 1
+    echo "$name"
+}
+
+carrier() {
+    local c
+    c=$(cat "/sys/class/net/$LAN_IFACE/carrier" 2>/dev/null || echo 0)
+    [ "$c" = "1" ]
+}
+
+current_mode() {
+    local normal share_ac normal_ac
+    if ! con_exists "$SHARE_CON"; then
+        echo none
+        return
+    fi
+    share_ac=$(con_get "$SHARE_CON" connection.autoconnect)
+    if ! normal=$(find_normal_con); then
+        if [ "$share_ac" = yes ]; then echo share; else echo none; fi
+        return
+    fi
+    normal_ac=$(con_get "$normal" connection.autoconnect)
+    if [ "$share_ac" = yes ] && [ "$normal_ac" != yes ]; then
+        echo share
+    elif [ "$normal_ac" = yes ] && [ "$share_ac" != yes ]; then
+        echo normal
+    else
+        echo mixed
+    fi
+}
+
+switch_to() {
+    local target="$1" up_con down_con normal rc
+    if ! con_exists "$SHARE_CON"; then
+        echo "Share profile '$SHARE_CON' not found — run modules/15-lan-share.sh first." >&2
+        return 1
+    fi
+    if ! normal=$(ensure_normal_con); then
+        echo "Couldn't find or create a DHCP-client profile for $LAN_IFACE." >&2
+        return 1
+    fi
+    case "$target" in
+        share)  up_con="$SHARE_CON"; down_con="$normal" ;;
+        normal) up_con="$normal";    down_con="$SHARE_CON" ;;
+    esac
+
+    # Autoconnect flags are the persistent half of the switch: whichever
+    # profile is armed wins the port at boot and on every cable insert.
+    log_step "switch $target: autoconnect $down_con=no, $up_con=yes"
+    nmcli connection modify "$down_con" connection.autoconnect no
+    log_step "  rc=$? (disarm $down_con)"
+    nmcli connection modify "$up_con" connection.autoconnect yes
+    log_step "  rc=$? (arm $up_con)"
+
+    if carrier; then
+        # Immediate half. Bringing one profile up on the port deactivates the
+        # other. --wait caps how long we block on DHCP; NM keeps retrying in
+        # the background if it expires, so a timeout is "pending", not "failed".
+        log_step "switch $target: cable present, activating $up_con"
+        if nmcli --wait 25 connection up "$up_con" >/dev/null 2>>"$LOG"; then
+            log_step "  activated"
+            echo "Now active: $target ($up_con on $LAN_IFACE)"
+        else
+            rc=$?
+            log_step "  rc=$rc (activation pending or failed)"
+            echo "Armed: $target. $up_con didn't finish activating within 25 s —"
+            echo "NetworkManager keeps retrying (waiting for a DHCP lease?). Check: tesla-eth status"
+        fi
+    else
+        echo "Armed: $target. No cable in $LAN_IFACE — $up_con comes up by itself when one is plugged in."
+    fi
+}
+
+status() {
+    local mode normal dev_state dev_con ip4 cable
+    mode=$(current_mode)
+    normal=$(find_normal_con || echo "(none)")
+    dev_state=$(nmcli -g GENERAL.STATE device show "$LAN_IFACE" 2>/dev/null || echo "?")
+    dev_con=$(nmcli -g GENERAL.CONNECTION device show "$LAN_IFACE" 2>/dev/null)
+    ip4=$(nmcli -g IP4.ADDRESS device show "$LAN_IFACE" 2>/dev/null | unescape)
+    if carrier; then cable="cable in"; else cable="no cable"; fi
+    echo "Mode (now + boot)  : $mode"
+    echo
+    printf "%-19s: %s\n" "Port"           "$LAN_IFACE ($cable)"
+    printf "%-19s: %s\n" "Device state"   "$dev_state"
+    printf "%-19s: %s\n" "Active profile" "${dev_con:-none}"
+    printf "%-19s: %s\n" "IPv4"           "${ip4:-none}"
+    echo
+    printf "%-19s: autoconnect=%-3s  %s %s\n" "share profile" \
+        "$(con_get "$SHARE_CON" connection.autoconnect)" "$SHARE_CON" \
+        "$(con_get "$SHARE_CON" ipv4.addresses)"
+    printf "%-19s: autoconnect=%-3s  %s\n" "normal profile" \
+        "$(con_get "$normal" connection.autoconnect)" "$normal"
+}
+
+cmd="${1:-status}"
+case "$cmd" in
+    switch)
+        target="${2:?mode required: normal or share}"
+        case "$target" in
+            normal|share) ;;
+            *) echo "unknown mode: $target" >&2; usage ;;
+        esac
+        if [ "${EUID:-$(id -u)}" -ne 0 ]; then
+            exec sudo -n "$0" "$@"
+        fi
+        {
+            echo "=================================================="
+            echo "[$(date '+%H:%M:%S.%3N')] CALL pid=$$ ppid=$PPID euid=$EUID args=[$*]"
+        } >> "$LOG" 2>&1
+        trap 'log_step "EXIT exit_code=$?"' EXIT
+        switch_to "$target"
+        ;;
+    status)        status ;;
+    mode)          current_mode ;;
+    -h|--help|help) usage ;;
+    *)             usage ;;
+esac

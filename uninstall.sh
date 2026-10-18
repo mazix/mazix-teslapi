@@ -32,6 +32,15 @@ step "Removing dnsmasq override"
 [[ -n "${DOMAIN:-}" ]] && \
   sudo rm -f "/etc/NetworkManager/dnsmasq-shared.d/${DOMAIN}.conf"
 
+step "Removing wired LAN share connection"
+LAN_SHARE_CON="${LAN_SHARE_CON:-eth-lan-share}"
+sudo nmcli connection down "$LAN_SHARE_CON" 2>/dev/null || true
+sudo nmcli connection delete "$LAN_SHARE_CON" 2>/dev/null || true
+sudo rm -f /usr/local/bin/tesla-eth /etc/sudoers.d/tesla-eth /etc/default/tesla-eth
+warn "Module 15 disabled autoconnect on the wired port's other profiles."
+warn "Re-enable the one you want with:"
+warn "  nmcli connection modify 'Wired connection 1' connection.autoconnect yes"
+
 step "Removing hotspot connection"
 sudo nmcli connection down pi-hotspot 2>/dev/null || true
 sudo nmcli connection delete pi-hotspot 2>/dev/null || true

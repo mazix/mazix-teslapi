@@ -5,6 +5,8 @@ Replaces the two earlier standalone GUIs (btaudio.py and tesla-display-gui.py)
 with a single tabbed window:
     - Bluetooth: scan/pair/trust/connect a BT device, set as default audio sink
     - Display:   pick KasmVNC vs hwaccel backend, change boot default
+    - Network:   wired port role — DHCP client vs tether share (module 15),
+                 applied immediately and persisted for boot, no reboot
     - About:     project info + GitHub link
 
 Design notes:
@@ -362,6 +364,105 @@ class DisplayTab(ttk.Frame):
 
 
 # --------------------------------------------------------------------------
+# Network tab (wired port role — module 15's tesla-eth)
+# --------------------------------------------------------------------------
+
+ETH_TOOL = "/usr/local/bin/tesla-eth"
+ETH_MODES = (
+    ("normal", "Normal — DHCP client: the cable feeds the Pi (home LAN, office)"),
+    ("share", "Internet share — the Pi feeds the cable with the iPhone tether\n"
+              "(emergency modem replacement: NAT + DHCP + DNS on the wired port)"),
+)
+
+
+def _run_eth(*args, timeout=45):
+    """status/mode are plain reads (no sudo); switch self-elevates via sudo -n
+    and the NOPASSWD rule module 15 installs. Nothing here stops a service the
+    GUI lives in, so no systemd-run scope dance is needed (unlike tesla-display)."""
+    if not os.path.exists(ETH_TOOL):
+        return (False, f"{ETH_TOOL} is not installed.\n"
+                       "Run ./install.sh 15-lan-share from the repo first.")
+    try:
+        r = subprocess.run([ETH_TOOL, *args], stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=timeout,
+                           start_new_session=True)
+        return (r.returncode == 0, r.stdout + r.stderr)
+    except subprocess.TimeoutExpired:
+        return (False, "Timeout — tesla-eth didn't return in time.")
+    except OSError as e:
+        return (False, f"Couldn't run tesla-eth: {e}")
+
+
+class NetworkTab(ttk.Frame):
+    """Wraps tesla-eth switch/status/mode."""
+
+    def __init__(self, parent):
+        super().__init__(parent, padding=14)
+        self.mode_var = tk.StringVar(value="normal")
+
+        ttk.Label(self, text="Wired port role (applies now and at boot):",
+                  style="Heading.TLabel").pack(anchor="w", pady=(0, 4))
+        card = ttk.Frame(self, style="Card.TFrame", padding=10)
+        card.pack(fill="x", pady=(0, 8))
+        for value, label in ETH_MODES:
+            ttk.Radiobutton(card, text=label, variable=self.mode_var,
+                            value=value, style="Card.TRadiobutton").pack(anchor="w", pady=2)
+
+        ttk.Label(self, wraplength=700, style="Muted.TLabel",
+                  text=("Share mode: unplug the modem from the switch FIRST. Two DHCP "
+                        "servers on one LAN break every device on it. Switching drops "
+                        "any session that comes in over the cable; the Wi-Fi hotspot "
+                        "and the iPhone tether are untouched.")).pack(anchor="w", pady=(0, 8))
+
+        btns = ttk.Frame(self)
+        btns.pack(fill="x", pady=(2, 10))
+        ttk.Button(btns, text="Apply now", command=self.apply_switch,
+                   style="Accent.TButton").pack(side="left", padx=2)
+        ttk.Button(btns, text="Refresh", command=self.refresh).pack(side="left", padx=2)
+
+        self.status = tk.Text(self, height=10, wrap="none",
+                              font=("DejaVu Sans Mono", 9),
+                              bg=COLOR_CARD, fg=COLOR_FG, insertbackground=COLOR_FG,
+                              relief="flat", borderwidth=0)
+        self.status.pack(fill="both", expand=True)
+        self.status.config(state="disabled")
+
+        self.refresh()
+
+    def _show_status(self, text):
+        self.status.config(state="normal")
+        self.status.delete("1.0", tk.END)
+        self.status.insert(tk.END, text)
+        self.status.config(state="disabled")
+
+    def refresh(self):
+        ok, mode = _run_eth("mode")
+        mode = mode.strip()
+        if ok and mode in ("normal", "share"):
+            self.mode_var.set(mode)
+        ok, out = _run_eth("status")
+        if not ok:
+            out = ("Couldn't fetch status. From a terminal, try:\n"
+                   "  /usr/local/bin/tesla-eth status\n\n" + out)
+        self._show_status(out)
+
+    def apply_switch(self):
+        target = self.mode_var.get()
+        if target == "share" and not messagebox.askyesno(
+                "Share the tether over the wired port?",
+                "Make sure the modem is NOT on the same switch as the Pi.\n\n"
+                "The wired port will hand out addresses and NAT to the iPhone. "
+                "Any session coming in over the cable will drop.\n\nContinue?"):
+            return
+        ok, out = _run_eth("switch", target)
+        if ok:
+            messagebox.showinfo("Wired port", out.strip()[-500:] or f"Now: {target}")
+        else:
+            messagebox.showerror("Switch failed", out[-800:])
+        self.refresh()
+
+
+# --------------------------------------------------------------------------
 # About tab
 # --------------------------------------------------------------------------
 
@@ -398,6 +499,7 @@ class AboutTab(ttk.Frame):
         for line in (
                 "•  Bluetooth — pair Tesla / a speaker, route Pi audio to it",
                 "•  Display  — switch between KasmVNC and the V3D-accelerated stack",
+                "•  Network  — wired port as DHCP client or as tether share, no reboot",
                 "•  Boot default lives in /etc/tesla-display/active",
                 "•  Switcher subprocesses run under their own systemd scope, so a",
                 "   KasmVNC restart no longer kills the switch mid-step",
@@ -437,6 +539,7 @@ def main():
     notebook.pack(fill="both", expand=True, padx=12, pady=(0, 12))
     notebook.add(BluetoothTab(notebook), text="Bluetooth")
     notebook.add(DisplayTab(notebook), text="Display")
+    notebook.add(NetworkTab(notebook), text="Network")
     notebook.add(AboutTab(notebook), text="About")
 
     footer = ttk.Frame(root, padding=(16, 8))
