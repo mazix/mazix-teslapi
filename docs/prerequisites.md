@@ -29,6 +29,10 @@ hotspot + KasmVNC stack does not require them.
   Older `1314:1520` variants share the same udev rule. The dongle does
   the wireless pairing with the phone; the Pi only sees a USB device
   speaking Carlinkit's protocol over WebUSB.
+- **Wired LAN share** (module 15, `15-lan-share.sh`) — nothing beyond an
+  Ethernet cable from the Pi's port to your house switch. The Pi stands in
+  for the modem, so unplug the modem from that switch first; two DHCP
+  servers on one LAN is the one way to make this hurt.
 
 ## Software
 

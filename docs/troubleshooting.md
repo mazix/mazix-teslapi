@@ -330,3 +330,81 @@ ceremony, and HSTS preload on the real domain wouldn't apply.
 Cloudflare token might lack edit permission on the zone. Re-create with
 "Edit zone DNS" template, *Specific zone* set to your domain. Account ID is
 usually unnecessary with scoped tokens — leave `CF_ACCOUNT_ID=""`.
+
+## Wired LAN share (module 15)
+
+### Every device at home lost internet / got a `10.0.1.x` address
+
+The Pi is in `share` mode and sits on the same switch as the modem. Two
+DHCP servers are now racing on one broadcast domain; whichever answers
+first wins each client. Pull one of them: either unplug the modem (the
+emergency case module 15 exists for) or put the Pi's port back into its
+DHCP-client role:
+
+```bash
+tesla-eth switch normal     # or Settings → Network → Normal → Apply now
+tesla-eth status
+```
+
+Clients that already took a `10.0.1.x` lease need to renew (toggle their
+Wi-Fi / unplug-replug) to get back onto the modem's range.
+
+### Hotspot clients stopped getting DHCP after a dnsmasq tweak
+
+Symptom: `journalctl -u NetworkManager` shows the hotspot's dnsmasq failing
+with `no interface with address` and Tesla / phones on the Wi-Fi get no
+lease. Cause: a `dhcp-range=` (or any subnet-specific line) was dropped
+into `/etc/NetworkManager/dnsmasq-shared.d/`. That directory is read by
+**every** NM shared instance — the hotspot's and the LAN share's — so a
+range for `10.0.1.0/24` is also handed to the dnsmasq serving
+`198.51.100.0/24`, which has no such interface and refuses to start.
+Remove the line and bounce the hotspot:
+
+```bash
+sudo nmcli connection down pi-hotspot && sudo nmcli connection up pi-hotspot
+```
+
+The only file that belongs in that directory is the hostname hijack from
+module 08.
+
+### `tesla-eth status` says `mixed` or `none`
+
+- `mixed` — both profiles (or neither) have `autoconnect=yes`, usually
+  from hand-editing with `nmcli`. Run `tesla-eth switch normal` or
+  `tesla-eth switch share`; the switch rewrites both flags.
+- `none` — the `eth-lan-share` profile doesn't exist. Run
+  `./install.sh 15-lan-share`.
+
+### Settings → Network says `tesla-eth is not installed`, or `sudo: a password is required`
+
+Module 15 installs three things the tab needs: `/usr/local/bin/tesla-eth`,
+`/etc/default/tesla-eth` and the NOPASSWD rule `/etc/sudoers.d/tesla-eth`.
+A missing rule shows up as `sudo: a password is required` when `switch`
+tries to self-elevate (status and mode never need sudo). Re-run the
+module:
+
+```bash
+./install.sh 15-lan-share
+```
+
+### Switched to `normal` with a cable in, but no IPv4
+
+`tesla-eth` waits 25 s for a DHCP lease and then reports "armed … keeps
+retrying". Either the upstream on that cable is dead (the modem, say) or
+there is no DHCP server on it. NetworkManager keeps retrying the
+activation in the background; `nmcli device show eth0` shows the state.
+Share mode has no such dependency — the Pi is the DHCP server there.
+
+### LAN clients get no internet in `share` mode
+
+Check the chain top-down:
+
+```bash
+tesla-eth status                              # share, cable in, IPv4 10.0.1.1/24
+ip route | head -3                            # default via the tether (eth1), NOT via eth0
+sudo nft list ruleset | grep -A5 nm-shared    # masquerade table NM created for eth0
+sysctl net.ipv4.ip_forward                    # 1
+```
+
+If the default route is missing the iPhone isn't tethering (`ip -br addr
+show eth1`); share mode only forwards, it has no uplink of its own.

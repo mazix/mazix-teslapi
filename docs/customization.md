@@ -55,6 +55,56 @@ USB-C ethernet adapter:
 - The TTL rewrite rule references `$TETHER_IFACE`. Edit the variable in the
   generated `/etc/nftables.d/ttl-fix.conf` to match the new interface name.
 
+## Wired port: LAN share (module 15)
+
+The Ethernet port has two roles. `normal` is the stock DHCP client (the
+cable feeds the Pi). `share` turns the port into a LAN port that hands the
+tether's internet out — the "modem died, plug the Pi into the switch"
+case. Flip between them any time, no reboot:
+
+```bash
+tesla-eth switch share      # the Pi feeds the cable (NAT + DHCP + DNS)
+tesla-eth switch normal     # back to DHCP client
+tesla-eth status            # which profile owns the port right now
+```
+
+The same toggle is the **Network** tab of maziX TeslaPI Settings. Both
+halves happen together: the chosen profile is armed for boot
+(`connection.autoconnect`) and activated immediately if a cable is in;
+with no cable it simply waits for one.
+
+| Var | Default | Notes |
+|-----|---------|-------|
+| `LAN_SHARE_IFACE` | `eth0` | The port that serves the LAN. |
+| `LAN_SHARE_IP` | `10.0.1.1` | Pi = gateway + DNS; NM hands out `.10–.254`. Set it to your modem's own LAN IP for a transparent drop-in (devices with an unexpired lease or a static address keep working). |
+| `LAN_SHARE_PREFIX` | `24` | |
+| `LAN_SHARE_CON` | `eth-lan-share` | NetworkManager profile name. |
+
+Re-run module 15 after editing:
+
+```bash
+./install.sh 15-lan-share
+```
+
+The subnet must not share a /24 with `HOTSPOT_IP` or with the iPhone
+tether (`172.20.10.0/28`); the module refuses to install if it does. A
+re-run re-arms `share` mode unless the port is currently in `normal` by
+your choice, in which case it restores `normal` at the end.
+
+Two things **not** to do:
+
+- Don't tune the DHCP range through `/etc/NetworkManager/dnsmasq-shared.d/`
+  — every NM shared instance reads that directory, so a `dhcp-range=` for
+  the LAN subnet also lands in the hotspot's dnsmasq and takes hotspot DHCP
+  down with it. Leave NM's default range; `.2–.9` stays free for statics.
+- Don't leave the modem and the Pi on the same switch in `share` mode —
+  two DHCP servers on one broadcast domain.
+
+`tesla-eth` auto-detects the port's DHCP-client profile (NM's
+`Wired connection 1` on a stock install) and creates `eth-normal` if there
+is none. To pin a specific profile, add `NORMAL_CON="..."` to
+`/etc/default/tesla-eth`.
+
 ## Different Bluetooth class for stubborn cars
 
 Set `BT_DEVICE_CLASS`:

@@ -53,9 +53,19 @@ into a full mobile entertainment + diagnostics hub.
   fine, the loopback chain just never gets a non-silent source on a
   fresh launch; next step is DevTools console inspection.
 
-## 🔜 Next up — CarPlay audio + kiosk launcher
+**Network (v0.4)**
 
-The two things blocking a clean v1.0:
+- 🔌 **Wired LAN share** ([`modules/15-lan-share.sh`](modules/15-lan-share.sh))
+  — the Ethernet port as a LAN port that hands the iPhone tether's
+  internet to a house switch (second NM `shared` profile, `10.0.1.1/24`,
+  own dnsmasq + nft table). Emergency modem replacement.
+- `tesla-eth switch normal|share` + **Settings → Network** — reboot-free
+  flip between DHCP client and LAN share; the choice persists across
+  boots via the profiles' autoconnect flags.
+
+## 🔜 Next up — CarPlay audio, kiosk launcher, telemetry
+
+The things between here and a clean v1.0:
 
 1. **Resolve CarPlay audio silence.** Open a fresh Chromium devtools
    session against the kiosk profile, watch for PcmPlayer / AudioContext
@@ -67,6 +77,8 @@ The two things blocking a clean v1.0:
    fix is in the web app's PcmPlayer, not on the PipeWire side.
 2. **Kiosk-style home launcher** (described below). Replaces the
    LXDE desktop as the primary entry point for the car-facing view.
+3. **Vehicle telemetry panel** (described below). The UI prototype is
+   in the repo; the data feed is the open question.
 
 ## 🖥️ Kiosk-style home launcher
 
@@ -81,7 +93,7 @@ of the tiles.
 
 **Plan:**
 
-- New module `15-home-kiosk.sh`.
+- New module `16-home-kiosk.sh` (15 went to the wired LAN share).
 - Fullscreen Tk or GTK app, lightdm autostart entry so it greets the
   user at boot (in front of LXDE).
 - Tile registry — each tile is a `.desktop` file in a known dir
@@ -101,11 +113,44 @@ of the tiles.
 This will probably replace the desktop icons as the primary entry
 point; the LXDE desktop stays underneath as a fallback / debug surface.
 
+## 📊 Vehicle telemetry panel
+
+Goal: live car data (speed, power, battery %, range, charge state,
+temperatures, tire pressures) on a Waveshare 7.9" strip display driven by
+the Pi — 1280 × 400 landscape or 400 × 1280 portrait.
+
+**Where it stands:**
+
+- [`bt-panel/`](bt-panel/) — the offline UI prototype (plain HTML/CSS/JS,
+  `python3 serve.py`, Chromium kiosk). Every value shown is synthetic;
+  it talks to no vehicle. Its data catalogue mirrors the 12 `GetState`
+  categories of Tesla's
+  [`vehicle-command`](https://github.com/teslamotors/vehicle-command)
+  protocol (239 top-level `vehicle.proto` fields), and it defines the
+  adapter contract a real feed has to satisfy: per field a value, an
+  explicit unit, a source, a measurement timestamp and a status. See its
+  own README.
+- **Data feed, option A — Bluetooth LE.** Tesla's vehicle-command
+  protocol runs over BLE; the Pi would enrol its own key in the car
+  (approved by tapping the key card) and poll vehicle state locally, no
+  internet involved. Under evaluation: which fields the car actually
+  returns over BLE, polling rate, sleep behaviour, and whether the BLE
+  client can share the Pi's single Bluetooth adapter with the A2DP audio
+  link to the car. Nothing in the repo implements it yet.
+- **Data feed, option B — CAN-FD.** The 2023+ Model Y bus is CAN-FD, so
+  ELM327-class OBD dongles are out. Hardware on hand: a CANable v2.1
+  (`gs_usb`, SocketCAN native) plus a 26-pin → OBD-II harness. This is the
+  fallback, and the only route for signals BLE doesn't carry (cell
+  voltages, motor/inverter temperatures).
+
+Whichever feed lands first becomes module 17 and plugs into the panel's
+adapter contract; the panel never fakes a field it hasn't read.
+
 ## 🚗 Future ideas
 
 | Idea | Why | Sketch |
 |------|-----|--------|
-| **OBD-II live overlay** | See real-time car telemetry on the Pi screen | USB ELM327 + Python parser, overlay panel in LXDE |
+| **CAN-FD telemetry** | Signals the BLE feed can't reach (cell voltages, motor temps) | CANable v2.1 + 26-pin harness → SocketCAN, `python-can` + community Model 3/Y DBC; feeds the telemetry panel above |
 | **Backup / dashcam** | USB webcam → fullscreen viewer with motion detect | UVC cam + a simple recorder |
 | **Multi-zone audio** | Same source to BT speaker *and* car AUX | PipeWire combined-sink |
 | **Companion mobile app** | One-tap launch of YouTube/Disney/etc. + audio routing | Phone web app served by Pi, talks to Pi via local API |

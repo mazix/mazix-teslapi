@@ -6,6 +6,96 @@ marked **live-only** were applied to the running Pi but not committed to
 the repo (yet) — they're either user-specific (Turkish keyboard layout)
 or out-of-scope tweaks (mate-polkit duplicate suppression).
 
+## 2026-10-18 — Wired LAN share (module 15) + reboot-free port switch
+
+Live-tested on the Pi (2026-10-18): share mode installed on 2026-08-04,
+`tesla-eth switch normal` from the Settings GUI brought the port back to
+DHCP client with a cable in and a lease arrived immediately.
+
+### Added
+- **`modules/15-lan-share.sh`** — shares the iPhone tether uplink out over the
+  wired port so the Pi can stand in for a dead house modem: unplug the modem
+  from the switch, plug `eth0` in, every device stays online.
+  Implemented as a second NetworkManager `shared` connection
+  (`eth-lan-share`, `10.0.1.1/24`), which is the same mechanism module 03
+  uses for the hotspot. NM runs a separate dnsmasq instance and a separate nft
+  table per shared connection, so nothing about the existing setup was
+  rewritten — and three behaviours came along for free:
+  the `ttlfix` rule is `oifname <tether>` at postrouting, so LAN traffic
+  forwarded to the iPhone gets the same carrier-detection bypass;
+  `portfwd`'s `fib daddr type local` guard keeps LAN clients' HTTPS browsing
+  out of the 443→8443 redirect; and `shared` installs no default route, so
+  module 04's metric ordering is untouched.
+  The subnet is plain RFC 1918, not the hotspot's TEST-NET range — no Tesla
+  browser on this side means no PNA constraint. `10.0.1.0/24` is deliberately
+  a block of its own rather than a clone of the modem's LAN: clients need a
+  fresh lease and statics need re-addressing, but nothing collides if the modem
+  is left on the same switch by accident. Module refuses to install if the
+  chosen subnet collides with the hotspot's or the tether's.
+  The wired port's DHCP-client profile has autoconnect disabled rather than
+  deleted, so the old role is one `nmcli connection up` away. ([68904a6])
+- **`templates/tesla-eth`** + **Settings → Network tab** — reboot-free switch
+  between the port's two roles: `tesla-eth switch normal` (DHCP client, the
+  cable feeds the Pi) and `tesla-eth switch share` (the Pi feeds the cable).
+  The persistent half is the two profiles' `connection.autoconnect` flags —
+  whichever is armed owns the port at boot and on every cable insert — and
+  the immediate half is `nmcli connection up` on the chosen profile when a
+  cable is present (`--wait 25`, so a missing DHCP server reads as "pending",
+  NM keeps retrying). With no cable the switch just arms the profile.
+  `status` / `mode` are unprivileged nmcli reads so the GUI can poll them;
+  only `switch` self-elevates through a NOPASSWD rule scoped to the one
+  binary (`/etc/sudoers.d/tesla-eth`), same pattern as `tesla-display`.
+  Module 15 installs the CLI and the rule, and on a re-run it restores a
+  user-chosen `normal` mode instead of silently re-arming share. ([68904a6])
+
+### Fixed
+- `install.sh` died on its closing line with `HOTSPOT_SSID: unbound
+  variable` after an otherwise successful run: modules load `config.env`
+  in their own subshell, so the installer never had those names in scope
+  under `set -u`. The closing hint now uses `${VAR:-fallback}`. ([68904a6])
+
+### Docs
+- README: module 10 marked retired (folded into 14), the two old desktop
+  icons replaced by **maziX TeslaPI Settings** in "After install", a
+  third mini-diagram for the wired port's two roles, `LAN_SHARE_*` under
+  Customization, roadmap summary brought up to date.
+- `docs/architecture.md`: new "Wired port roles" and "Display backends"
+  sections; boot sequence now lists both `eth0` profiles, the
+  tesla-display boot re-applier, the :80 redirector and carplay-server.
+- `docs/customization.md` + `docs/prerequisites.md` + `docs/troubleshooting.md`:
+  LAN share variables, drop-in mode, the `dnsmasq-shared.d` footgun and
+  a troubleshooting section for the share/normal switch.
+- ROADMAP: Network (v0.4) shipped block, kiosk launcher renumbered to
+  module 16, new "Vehicle telemetry panel" section (`bt-panel/` UI
+  prototype; BLE feed under evaluation, CAN-FD via CANable as fallback),
+  OBD-II idea rewritten around CAN-FD.
+
+## 2026-05-13 / 14 — Rebrand to maziX TeslaPI, unified Settings GUI, docs
+
+### Added
+- **maziX TeslaPI Settings** (module 14, `14-settings-gui.sh`): one Tk
+  window (ttk.Notebook, dark theme) with Bluetooth, Display and About
+  tabs, replacing the standalone `btaudio.py` GUI (module 10) and the
+  GUI half of module 11. The installer removes both legacy desktop
+  icons. Display tab launches `tesla-display` through
+  `systemd-run --user --scope` so the switch survives kasmvnc.service
+  stopping its own cgroup. ([7bb8834])
+
+### Changed
+- Brand rename in user-facing text: `tesla-pi-station` → **maziX
+  TeslaPI**; repo URL `github.com/mazix/mazix-teslapi` across README,
+  CHANGELOG and the About tab, old name noted as the former one.
+  ([7bb8834])
+- Module 10 retired; `install.sh` module list updated. ([7bb8834])
+
+### Docs
+- Hardware + flows for HDMI capture and CarPlay documented
+  (`prerequisites.md`, `architecture.md`, `customization.md`, README
+  second diagram); stale BT class reference fixed. ([6d2869d])
+- ROADMAP restructured into Core / Display / Media shipped blocks, HDMI
+  capture + CarPlay moved to Shipped (audio still open), "Next up"
+  section added. ([24ddaa5])
+
 ## 2026-05-13 — Switcher self-heals through KasmVNC's cgroup
 
 ### Fixed
@@ -196,9 +286,13 @@ redo these by hand.
   a stale index; clearing it removed cold-start lag for non-KasmVNC
   use of Chromium. No structural fix — just a maintenance note.
 
-If any of these are worth repo'ing, a future module `10b-desktop-tweaks.sh`
-could bundle them.
+If any of these are worth repo'ing, a future desktop-tweaks module could
+bundle them (next free number — 16 is reserved for the kiosk launcher).
 
+[68904a6]: https://github.com/mazix/mazix-teslapi/commit/68904a6
+[24ddaa5]: https://github.com/mazix/mazix-teslapi/commit/24ddaa5
+[6d2869d]: https://github.com/mazix/mazix-teslapi/commit/6d2869d
+[7bb8834]: https://github.com/mazix/mazix-teslapi/commit/7bb8834
 [490bd91]: https://github.com/mazix/mazix-teslapi/commit/490bd91
 [b880fd1]: https://github.com/mazix/mazix-teslapi/commit/b880fd1
 [8ffd5c4]: https://github.com/mazix/mazix-teslapi/commit/8ffd5c4

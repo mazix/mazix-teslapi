@@ -30,8 +30,17 @@ remote desktop that the car can open by name (no port number, valid TLS).
   opens A2DP automatically on connect. Phone-class advertisement looks
   intuitive but Tesla then refuses A2DP — see
   [docs/troubleshooting.md](docs/troubleshooting.md).
-- A small **Tk GUI** on the Pi desktop to pair Bluetooth devices without
-  opening a terminal.
+- **maziX TeslaPI Settings** — one Tk control panel on the desktop:
+  Bluetooth pairing + audio routing, display-backend switch, wired-port
+  role, About. No terminal needed for day-to-day operation.
+- Optional **V3D-accelerated display backend** (`x11vnc + noVNC` on `:0`)
+  installed next to KasmVNC; `tesla-display switch` flips between them
+  without a reboot.
+- **Wired LAN share** — the Ethernet port can hand the tether's internet to
+  a house switch (NAT + DHCP + DNS) when the modem dies, and go back to a
+  plain DHCP client any time with `tesla-eth switch` — no reboot.
+- **HDMI capture** and **CarPlay / Android Auto** kiosks (modules 12 + 13),
+  surfaced inside the same remote desktop.
 - Headless boot — `loginctl enable-linger` + systemd user services, everything
   comes up automatically.
 
@@ -81,6 +90,14 @@ same KasmVNC X session):
    Phone ─wireless────►  Carlinkit CPC200-CCPA (1314:1521)──►  Chromium kiosk + WebUSB
    CarPlay / Android Auto  "Magic Communication Auto Box"      → node-carplay web app (13)
                                                                audio → PipeWire loopback
+```
+
+**The wired port (`eth0`) has two roles** (module 15), flipped with
+`tesla-eth switch normal|share` or Settings → Network — no reboot:
+
+```
+   normal : home LAN / modem ──eth0──►  Pi    DHCP client, route metric 700 (the tether still wins)
+   share  : house switch     ◄──eth0──  Pi    NM `shared` 10.0.1.1/24 — NAT → tether, DHCP + DNS for the LAN
 ```
 
 ## Requirements
@@ -139,12 +156,32 @@ To run a single step:
 | 07 | `07-letsencrypt.sh` | acme.sh + Cloudflare DNS-01 issues your cert |
 | 08 | `08-dns-hijack.sh` | NM hotspot dnsmasq resolves your domain to the Pi |
 | 09 | `09-bluetooth-audio.sh` | BT class = Headphones (so Tesla opens A2DP), persistent pairing agent, BlueZ + PipeWire |
-| 10 | `10-bt-gui.sh` | `btaudio.py` Tk GUI + desktop launcher |
-| 11 | `11-hwaccel-display.sh` | *Optional* second backend (`x11vnc + noVNC` on `:0`, V3D-accelerated) + `tesla-display` switcher CLI + Tk GUI (`Display Backend` desktop icon) |
+| 10 | *(retired)* | The standalone `btaudio.py` GUI — folded into module 14's Settings app; the installer removes the old icon. |
+| 11 | `11-hwaccel-display.sh` | *Optional* second backend (`x11vnc + noVNC` on `:0`, V3D-accelerated) + `tesla-display` switcher CLI, boot-time re-applier and its NOPASSWD rule (the GUI half lives in module 14) |
 | 12 | `12-hdmi-capture.sh` | One-tap fullscreen viewer for a USB HDMI capture stick (tested with **MS2109 / MS2130** UVC sticks, e.g. *Apera GA06* + Xiaomi TV Stick / Apple TV / console). Auto-routes dongle audio via PipeWire loopback to the default sink. |
 | 13 | `13-carplay.sh` | CarPlay / Android Auto kiosk via **Carlinkit CPC200-CCPA** (`1314:1521`). Clones + builds `node-CarPlay`'s React `carplay-web-app`, serves it on `localhost:5005`, Chromium kiosk talks WebUSB to the dongle. Video + touch work today; audio is an open issue (see CHANGELOG). |
+| 14 | `14-settings-gui.sh` | **maziX TeslaPI Settings** — one Tk window with Bluetooth, Display, Network (wired-port role) and About tabs; desktop icon of the same name. Replaces the two older standalone launchers. |
+| 15 | `15-lan-share.sh` | Turns the wired port into a **LAN port** that shares the tether's internet (NM `shared`: NAT + DHCP + DNS). Emergency modem replacement — unplug the modem from the switch, plug the Pi in, the house stays online. Also installs `tesla-eth`, the reboot-free role switch, and its NOPASSWD rule. |
 
 Each module is idempotent — re-run as many times as you like.
+
+Module 15 takes the wired port's DHCP-client role away (it disables
+autoconnect on the port's other profiles) — the Pi becomes the thing that
+*serves* that cable rather than the thing that's fed by it. Its subnet
+defaults to `10.0.1.0/24` (Pi at `.1`, clients from `.10`), a block of its own
+rather than a clone of the modem's LAN: clients need a fresh lease and statics
+need re-addressing, but nothing collides. Set `LAN_SHARE_IP` to the modem's own
+LAN IP if you'd rather have a transparent drop-in.
+**Never leave the modem and the Pi on the same switch at once** — two DHCP
+servers on one broadcast domain, whatever the addressing.
+
+The role is switchable without a reboot — `tesla-eth switch normal` gives the
+port back to its DHCP-client profile (the cable feeds the Pi again),
+`tesla-eth switch share` hands it to the share profile, `tesla-eth status`
+shows which one owns the port right now. The same toggle lives in the
+Settings GUI under **Network**. Both halves happen at once: the chosen
+profile is armed for boot (autoconnect) and activated immediately if a cable
+is in.
 
 Module 11 is opt-in. After install both stacks are present but only
 KasmVNC serves `:443`; switch with `tesla-display switch hwaccel`
@@ -156,11 +193,16 @@ backend wins.
 
 - Tesla / phone / laptop: connect to the Wi-Fi `HOTSPOT_SSID`.
 - Browser: visit `https://<DOMAIN>` (or with `:443` explicit if you like).
-- Audio: open the **BT Audio Manager** icon on the Pi desktop, scan,
-  pair Tesla / a Bluetooth speaker, then "Set as Audio Out".
-- Display backend: KasmVNC is default; switch to hwaccel with
-  `tesla-display switch hwaccel` (or the **Display Backend** icon on
-  the desktop). `tesla-display status` shows the current state.
+- Everything below also lives in the **maziX TeslaPI Settings** icon on
+  the Pi desktop (one window, four tabs).
+- Audio — *Bluetooth* tab: scan, pair Tesla / a Bluetooth speaker, Trust,
+  Connect, then "Set as Audio Out".
+- Display backend — *Display* tab, or `tesla-display switch hwaccel` /
+  `kasmvnc`. KasmVNC is the default; `tesla-display status` shows the
+  current state.
+- Wired port — *Network* tab, or `tesla-eth switch normal|share`;
+  `tesla-eth status` shows which profile owns `eth0` right now. Fresh
+  installs come up in `share` mode (that is what module 15 arms).
 
 ## Customization
 
@@ -172,6 +214,9 @@ Everything is driven by `config.env`. The most common knobs:
 - `BT_DEVICE_CLASS` — `0x240404` (Audio/Video Headphones) is what makes
   Tesla open A2DP on first connect. If your
   car is fussy, [tweak the class bits](docs/troubleshooting.md).
+- `LAN_SHARE_IP` / `LAN_SHARE_IFACE` — the subnet and port module 15
+  serves in `share` mode. Set the IP to your modem's own LAN address for a
+  transparent drop-in; see [docs/customization.md](docs/customization.md).
 
 ## Uninstall
 
@@ -193,12 +238,14 @@ Everything is driven by `config.env`. The most common knobs:
 
 See [`ROADMAP.md`](ROADMAP.md) for what's coming next:
 
-- **HDMI capture** — PlayStation, Apple TV, Android TV, laptops, anything
-  with HDMI out, displayed inside Tesla's browser.
-- **CarPlay & Android Auto** via USB wireless dongle + a small web app on
-  the Pi (no HDMI loop, native protocol).
-- OBD-II overlay, backup cam, multi-zone audio, companion mobile app, and
-  more.
+- **CarPlay audio** — video + touch work, sound is the open issue.
+- **Kiosk-style home launcher** — fullscreen tile grid instead of the
+  LXDE desktop as the car-facing entry point.
+- **Vehicle telemetry panel** — `bt-panel/` holds the offline UI
+  prototype; the data feed over Bluetooth LE (Tesla's vehicle-command
+  protocol) is being evaluated, CAN-FD via a CANable adapter is the
+  fallback for the signals BLE doesn't carry.
+- Backup cam, multi-zone audio, companion mobile app, and more.
 
 ⚠️ Some of these features can be used while the car is in motion. **That's
 your call — not the project's.** See the safety notes in

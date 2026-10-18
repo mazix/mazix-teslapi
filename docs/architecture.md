@@ -57,7 +57,9 @@ When Tesla makes any other request:
    the Pi's IP as gateway + DNS.
 2. **Forward** — Pi forwards via the *active default route*. With the
    metrics we set, that's `eth1` (iPhone) when present, `eth0` (home
-   ethernet) otherwise.
+   ethernet) otherwise — in the port's `normal` role. In the `share`
+   role `eth0` is a downstream LAN and never carries a default route
+   (`ipv4.never-default=yes`), so the tether is the only way out.
 3. **NAT** — NetworkManager's shared mode runs `nft` masquerade on the
    upstream interface, hiding hotspot clients behind the Pi's IP.
 4. **TTL rewrite** — Our nftables rule sets every packet's TTL=65 on egress
@@ -65,6 +67,51 @@ When Tesla makes any other request:
    matches native iPhone traffic.
 5. **Cellular** — Carrier doesn't see anything that looks like tethering and
    counts the bytes against the iPhone's normal data bucket.
+
+## Wired port roles (module 15)
+
+`eth0` is owned by exactly one of two NetworkManager profiles. Which one
+is decided by their `connection.autoconnect` flags — the persistent half
+of the switch — and applied on the spot by `nmcli connection up` when a
+cable is present. `tesla-eth` does both; nothing needs a reboot.
+
+```
+ normal  "Wired connection 1"   ipv4.method=auto    route-metric 700
+         home LAN / modem ──eth0──► Pi              the cable feeds the Pi;
+                                                    eth1 (metric 100) still wins the default route
+
+ share   eth-lan-share          ipv4.method=shared  10.0.1.1/24, never-default
+         house switch ◄──eth0── Pi                  the Pi feeds the cable:
+            ├─ dnsmasq (NM-spawned, 2nd instance)   DHCP .10–.254 + DNS
+            ├─ nft table nm-shared-eth0             masquerade → default route (= tether)
+            └─ ip_forward=1                         set by NM while any shared profile is up
+```
+
+Share mode is additive on top of the hotspot. NM spawns a *separate*
+dnsmasq instance and a *separate* nft table per shared connection, so
+`pi-hotspot`, the `ttlfix` table and the `portfwd` redirect are untouched,
+and three behaviours fall out for free:
+
+- `ttlfix` rewrites TTL on `oifname <tether>` at postrouting, so LAN
+  traffic forwarded to the iPhone gets the same carrier-detection bypass
+  as hotspot traffic.
+- `portfwd` is gated on `fib daddr type local`, so LAN clients browsing
+  HTTPS sites are not redirected into KasmVNC — only requests aimed at the
+  Pi itself are.
+- `shared` installs no default route, so module 04's metric ordering is
+  untouched.
+
+One sharp edge: `/etc/NetworkManager/dnsmasq-shared.d/` is read by *every*
+NM shared instance. A `dhcp-range=` meant for the LAN subnet also lands in
+the hotspot's dnsmasq, which then refuses to start. Leave NM's default
+range alone (see troubleshooting.md).
+
+Runtime pieces: `/usr/local/bin/tesla-eth` (`switch normal|share`,
+`status`, `mode`), its config `/etc/default/tesla-eth` (port + profile
+name, written by module 15) and `/etc/sudoers.d/tesla-eth` (NOPASSWD for
+that one binary, so the Settings GUI can switch without a prompt). Only
+`switch` elevates; `status`/`mode` are plain nmcli reads. Each switch is
+logged step by step to `/tmp/tesla-eth.log`.
 
 ## Bluetooth audio
 
@@ -143,6 +190,23 @@ On a Xvnc display (`:1`) WebGL has no GPU so we force ANGLE's SwiftShader
 backend; the `tesla-display switch hwaccel` backend (`:0`) gives real V3D
 acceleration if the kiosk needs it.
 
+## Display backends (module 11)
+
+Two remote-desktop stacks are installed; only one serves `:443` at a time.
+
+| Stack | Port | X server | Renderer | Encoder |
+|---|---|---|---|---|
+| KasmVNC (default) | 8443 | Xvnc `:1` (virtual) | software | KasmVNC WebP + video-region detection |
+| hwaccel | 8444 | `:0` real Xorg (HDMI) | V3D | classic RFB via `x11vnc`, served as noVNC by `websockify` |
+
+`tesla-display switch <name>` rewrites the nft 443 redirect target,
+starts/stops the matching services and records the choice in
+`/etc/tesla-display/active`; `tesla-display-boot.service` re-applies the
+nft rule at boot (system services only — KasmVNC's user service is kept
+alive by linger). KasmVNC stays the default because its encoder beats
+classic RFB for video on this hardware even though `:1` has no GPU;
+hwaccel is for GPU-bound interactive work.
+
 ## Boot sequence
 
 ```
@@ -151,10 +215,16 @@ power on
  ├── systemd
  │    ├── NetworkManager
  │    │    ├── pi-hotspot     (autoconnect=yes → wlan0 AP)
- │    │    ├── eth0 connection (route metric 700)
+ │    │    ├── eth0: exactly one of   "Wired connection 1" (DHCP client, metric 700)
+ │    │    │                     or   eth-lan-share       (shared 10.0.1.1/24)
+ │    │    │        — whichever tesla-eth last armed (autoconnect flag)
  │    │    └── eth1 connection if iPhone present (route metric 100)
  │    ├── nftables.service
  │    │    └── /etc/nftables.d/{ttl-fix,port-redirect}.conf
+ │    ├── tesla-display-boot.service  (oneshot: re-applies the 443 → 8443/8444 target)
+ │    ├── http-redirect.service       (:80 → 301 https)
+ │    ├── x11vnc / websockify-tls     (only when hwaccel is the active backend)
+ │    ├── carplay-server.service      (:5005 static server for module 13)
  │    ├── bluetooth.service   (Class=0x240404 in /etc/bluetooth/main.conf)
  │    └── usbmuxd.socket      (socket-activated)
  │
@@ -166,4 +236,5 @@ power on
 ```
 
 Once the iPhone is plugged in (or eth0 is unplugged), `eth1` wins the
-default route and traffic flows through cellular automatically.
+default route and traffic flows through cellular automatically. In the
+port's `share` role `eth0` never competes for the default route at all.
