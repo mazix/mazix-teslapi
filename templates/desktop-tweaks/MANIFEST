@@ -1,0 +1,8 @@
+# Files module 10 installs when they exist in this directory.
+#   <file in templates/desktop-tweaks/>   <destination, ~ = $HOME>   <mode>
+# Lines for files that aren't here yet are skipped. The live-only tweaks
+# from the original Pi are captured with tools/capture-live-tweaks.sh.
+polkit-mate-authentication-agent-1.desktop  ~/.config/autostart/polkit-mate-authentication-agent-1.desktop  0644
+matchbox-keyboard-toggle                    ~/.local/bin/matchbox-keyboard-toggle                           0755
+keyboard-tr.xml                             /usr/share/matchbox-keyboard/keyboard-tr.xml                    0644
+lxpanel-panel                               ~/.config/lxpanel-pi/panels/panel                               0644

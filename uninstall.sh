@@ -23,6 +23,27 @@ rm -f "$HOME/.config/systemd/user/kasmvnc.service" \
       "$HOME/.config/systemd/user/bt-agent.service"
 systemctl --user daemon-reload
 
+step "Removing direct media streams (modules 16, 17)"
+systemctl --user disable --now mazix-hdmi-stream.service mazix-carplay-bridge.service 2>/dev/null || true
+rm -f "$HOME/.config/systemd/user/mazix-hdmi-stream.service" \
+      "$HOME/.config/systemd/user/mazix-carplay-bridge.service"
+rm -rf "$HOME/.local/lib/mazix" "$HOME/.config/mazix"
+systemctl --user daemon-reload
+
+step "Removing web gateway + launcher (module 15)"
+sudo systemctl disable --now mazix-gateway-cert.path 2>/dev/null || true
+sudo rm -f /etc/systemd/system/mazix-gateway-cert.path \
+           /etc/systemd/system/mazix-gateway-cert.service \
+           /etc/nginx/sites-enabled/mazix-gateway \
+           /etc/nginx/sites-available/mazix-gateway \
+           /etc/nginx/snippets/mazix-desktop-proxy.conf \
+           /etc/nginx/snippets/mazix-ws-proxy.conf \
+           /etc/nginx/conf.d/mazix-desktop-upstream.conf
+sudo rm -rf /etc/mazix /usr/local/share/mazix
+sudo systemctl daemon-reload
+sudo systemctl reload nginx 2>/dev/null || true
+sudo rm -f /usr/local/sbin/mazix-443
+
 step "Removing nftables drop-ins"
 sudo rm -f /etc/nftables.d/ttl-fix.conf /etc/nftables.d/port-redirect.conf
 sudo nft list ruleset > /tmp/nft.bak || true

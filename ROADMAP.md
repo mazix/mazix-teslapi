@@ -53,11 +53,30 @@ into a full mobile entertainment + diagnostics hub.
   fine, the loopback chain just never gets a non-silent source on a
   fresh launch; next step is DevTools console inspection.
 
-## 🔜 Next up — CarPlay audio + kiosk launcher
+**Car-side media (v0.4)**
 
-The two things blocking a clean v1.0:
+- 🏠 **Home launcher as a web app** ([`modules/15-gateway.sh`](modules/15-gateway.sh))
+  — nginx gateway behind `:443`, touch tiles with live status badges,
+  tile registry so modules add themselves, desktop still one tap away.
+- 🎮 **HDMI straight to the car** ([`modules/16-hdmi-stream.sh`](modules/16-hdmi-stream.sh))
+  — the stick's JPEG frames passed through to a canvas, no VNC.
+- 📱 **CarPlay straight to the car** ([`modules/17-carplay-bridge.sh`](modules/17-carplay-bridge.sh))
+  — dongle H.264 decoded by the car with WebCodecs, touch back over
+  WebSocket, audio from the dongle's PCM.
 
-1. **Resolve CarPlay audio silence.** Open a fresh Chromium devtools
+## 🔜 Next up — field test v0.4, then v1.0
+
+1. **On the car:** CarPlay bridge latency/audio, HDMI frame rate on the
+   2.4 GHz hotspot, MCU2 (Atom) vs MCU3 (Ryzen) decode headroom.
+2. **5 GHz AP** (USB adapter with AP mode) — lets HDMI run 1080p MJPEG.
+3. **Optional H.264 path for HDMI** (software x264 at 720p) for weak links,
+   decoded by the same WebCodecs code as CarPlay.
+4. **On-Pi screen** opens the same launcher (Chromium kiosk at
+   `https://<DOMAIN>/mx/`) instead of the LXDE desktop.
+
+Older open item, now only relevant to the on-Pi kiosk (module 13):
+
+1. **Resolve CarPlay audio silence in the module 13 kiosk.** Open a fresh Chromium devtools
    session against the kiosk profile, watch for PcmPlayer / AudioContext
    warnings (gesture policy, sample rate mismatch, suspended worklet),
    correlate with the `pactl list short sources` state when the dongle
@@ -65,10 +84,10 @@ The two things blocking a clean v1.0:
    USB-audio source to the default sink — but the dongle may be
    pushing audio over its data endpoint instead, in which case the
    fix is in the web app's PcmPlayer, not on the PipeWire side.
-2. **Kiosk-style home launcher** (described below). Replaces the
-   LXDE desktop as the primary entry point for the car-facing view.
+   (The module 17 bridge reads the PCM straight from the dongle and
+   should sidestep this — to be confirmed in the field test.)
 
-## 🖥️ Kiosk-style home launcher
+## 🖥️ Kiosk-style home launcher (web version shipped in v0.4; on-Pi screen next)
 
 Today, opening anything on the Pi means seeing the LXDE-pi desktop —
 which looks too much like "a PC inside a car". Goal: a **fullscreen

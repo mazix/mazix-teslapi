@@ -1,0 +1,156 @@
+#!/bin/bash
+# mazix-443 — the single owner of "what answers on :443".
+#
+#   mazix-443 apply     recompute and apply the :443 redirect (+ gateway upstream)
+#   mazix-443 status    print what is active and why
+#
+# Decision table:
+#   desktop backend  = /etc/tesla-display/active  (kasmvnc → :8443, hwaccel → :8444;
+#                      kasmvnc when module 11 isn't installed)
+#   gateway usable   = /etc/mazix/gateway.enabled exists (module 15)
+#                      AND nginx accepts its config AND nginx is running
+#   :443 target      = :8442 (nginx gateway) if the gateway is usable,
+#                      otherwise the desktop backend port directly — i.e. the
+#                      exact pre-gateway behaviour. A broken nginx therefore
+#                      never takes the car's only entry point down with it.
+#
+# Installed by module 05 to /usr/local/sbin/mazix-443. Called by module 05,
+# module 15, tesla-display and tesla-display-boot. Must run as root.
+set -euo pipefail
+
+NFT_CONF=/etc/nftables.d/port-redirect.conf
+ACTIVE_FILE=/etc/tesla-display/active
+GATEWAY_FLAG=/etc/mazix/gateway.enabled
+GATEWAY_PORT=8442
+UPSTREAM_CONF=/etc/nginx/conf.d/mazix-desktop-upstream.conf
+WEB_ROOT=/usr/local/share/mazix/www
+DESKTOP_TILE="$WEB_ROOT/tiles/90-desktop.json"
+
+if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
+  exec sudo -n "$0" "$@"
+fi
+
+backend() {
+  local b
+  b="$(cat "$ACTIVE_FILE" 2>/dev/null || true)"
+  case "$b" in
+    hwaccel) echo hwaccel ;;
+    *)       echo kasmvnc ;;
+  esac
+}
+
+backend_port() {
+  case "$(backend)" in
+    hwaccel) echo 8444 ;;
+    *)       echo 8443 ;;
+  esac
+}
+
+write_nft() {
+  local port="$1" tmp
+  mkdir -p "$(dirname "$NFT_CONF")"
+  tmp="$(mktemp)"
+  cat > "$tmp" <<EOF
+# maziX TeslaPI :443 redirect (managed by mazix-443 — do not edit by hand)
+# fib daddr type local restricts the redirect to packets aimed at this host,
+# so hotspot clients browsing other HTTPS sites are left alone.
+table inet portfwd {
+  chain prerouting {
+    type nat hook prerouting priority dstnat; policy accept;
+    fib daddr type local tcp dport 443 redirect to :$port
+  }
+}
+EOF
+  install -m 0644 "$tmp" "$NFT_CONF"
+  rm -f "$tmp"
+  nft delete table inet portfwd 2>/dev/null || true
+  nft -f "$NFT_CONF"
+}
+
+write_upstream() {
+  local port="$1" tmp
+  mkdir -p "$(dirname "$UPSTREAM_CONF")"
+  tmp="$(mktemp)"
+  cat > "$tmp" <<EOF
+# Managed by mazix-443: the remote-desktop backend behind the maziX gateway.
+# kasmvnc → 8443, hwaccel (x11vnc + noVNC) → 8444. Both speak TLS.
+upstream mazix_desktop {
+    server 127.0.0.1:$port;
+}
+EOF
+  install -m 0644 "$tmp" "$UPSTREAM_CONF"
+  rm -f "$tmp"
+}
+
+# The launcher's "Desktop" tile depends on the backend: KasmVNC serves its
+# client at the site root, noVNC (websockify --web) at /vnc.html.
+write_desktop_tile() {
+  [[ -d "$WEB_ROOT/tiles" ]] || return 0
+  local href subtitle tmp
+  if [[ "$(backend)" == "hwaccel" ]]; then
+    href="/vnc.html?autoconnect=1&resize=scale&reconnect=1"
+    subtitle="noVNC · V3D accelerated :0"
+  else
+    href="/?desktop=1"
+    subtitle="KasmVNC · Pi desktop & settings"
+  fi
+  tmp="$(mktemp)"
+  cat > "$tmp" <<EOF
+{
+  "id": "desktop",
+  "title": "Desktop",
+  "title_tr": "Masaüstü",
+  "subtitle": "$subtitle",
+  "href": "$href",
+  "icon": "/mx/icons/desktop.svg",
+  "order": 90
+}
+EOF
+  install -m 0644 "$tmp" "$DESKTOP_TILE"
+  rm -f "$tmp"
+}
+
+gateway_enabled() { [[ -f "$GATEWAY_FLAG" ]] && command -v nginx >/dev/null 2>&1; }
+
+apply() {
+  local dport target note=""
+  dport="$(backend_port)"
+  target="$dport"
+
+  if gateway_enabled; then
+    write_upstream "$dport"
+    write_desktop_tile
+    if nginx -t -q 2>/dev/null; then
+      systemctl reload-or-restart nginx.service 2>/dev/null || true
+      if systemctl is-active --quiet nginx.service; then
+        target="$GATEWAY_PORT"
+        note=" via gateway"
+      else
+        note=" (gateway enabled but nginx is not running — direct fallback)"
+      fi
+    else
+      note=" (gateway enabled but 'nginx -t' fails — direct fallback)"
+    fi
+  fi
+
+  write_nft "$target"
+  echo ":443 → :$target  (desktop backend: $(backend) :$dport$note)"
+}
+
+status() {
+  local cur
+  cur="$(nft list table inet portfwd 2>/dev/null | grep -oP 'redirect to :\K\d+' | head -1 || true)"
+  printf '%-16s : %s\n' "desktop backend" "$(backend) (:$(backend_port))"
+  if gateway_enabled; then
+    printf '%-16s : %s\n' "gateway" "enabled, nginx $(systemctl is-active nginx.service 2>/dev/null || echo unknown)"
+  else
+    printf '%-16s : %s\n' "gateway" "not installed"
+  fi
+  printf '%-16s : %s\n' ":443 redirect" ":${cur:-none}"
+}
+
+case "${1:-status}" in
+  apply)  apply ;;
+  status) status ;;
+  *)      echo "usage: mazix-443 apply|status" >&2; exit 2 ;;
+esac

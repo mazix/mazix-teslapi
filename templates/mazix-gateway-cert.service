@@ -1,0 +1,9 @@
+[Unit]
+Description=Reload nginx after a certificate change (maziX web gateway)
+
+[Service]
+Type=oneshot
+# The cert file is rewritten in place; give acme.sh a moment to finish the
+# key + fullchain pair before nginx re-reads both.
+ExecStartPre=/bin/sleep 2
+ExecStart=/bin/systemctl reload nginx.service

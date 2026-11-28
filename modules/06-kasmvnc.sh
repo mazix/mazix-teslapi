@@ -44,8 +44,12 @@ if [[ ! -f "$HOME/.vnc/cert.pem" ]]; then
   chmod 600 "$HOME/.vnc/key.pem"
 fi
 
-# yaml from template
-log "Writing kasmvnc.yaml..."
+# yaml from template. Older config.env files predate the video-mode knobs;
+# fall back to the previous hard-coded behaviour for those.
+export KASMVNC_VIDEO_W="${KASMVNC_VIDEO_W:-854}"
+export KASMVNC_VIDEO_H="${KASMVNC_VIDEO_H:-480}"
+export KASMVNC_VIDEO_QUALITY="${KASMVNC_VIDEO_QUALITY:-3}"
+log "Writing kasmvnc.yaml (video mode ≤ ${KASMVNC_VIDEO_W}x${KASMVNC_VIDEO_H}, quality ${KASMVNC_VIDEO_QUALITY})..."
 HOME="$HOME" envsubst < "$PROJECT_ROOT/templates/kasmvnc.yaml.tmpl" > "$HOME/.vnc/kasmvnc.yaml"
 chmod 600 "$HOME/.vnc/kasmvnc.yaml"
 

@@ -1,0 +1,11 @@
+[Unit]
+Description=Reload the maziX web gateway when the Let's Encrypt cert is renewed
+
+[Path]
+# acme.sh (module 07) rewrites this file on renewal and restarts KasmVNC;
+# nginx needs its own reload to pick the new cert up.
+PathChanged=${CERT_FILE}
+Unit=mazix-gateway-cert.service
+
+[Install]
+WantedBy=multi-user.target

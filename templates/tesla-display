@@ -3,9 +3,11 @@
 #   kasmvnc : Xvnc on :1, software rendering, original stack
 #   hwaccel : x11vnc + websockify+noVNC on :0, V3D-accelerated
 #
-# Both stacks stay installed; only one serves :443 at a time. The
-# switch rewrites the nft 443 redirect target and enables/disables the
-# relevant services. Boot-default lives in /etc/tesla-display/active.
+# Both stacks stay installed; only one serves the desktop at a time. The
+# switch enables/disables the relevant services and re-points :443 via
+# mazix-443 — directly at the backend, or at the web gateway (module 15),
+# which then proxies the desktop to the backend. Boot-default lives in
+# /etc/tesla-display/active.
 # Self-elevate before anything else. Inner write_nft / save_default /
 # systemctl calls all need root; rather than littering the script with
 # `sudo` (which can re-prompt in non-TTY contexts) we re-exec ourselves
@@ -54,7 +56,7 @@ Usage:
   tesla-display set-default kasmvnc|hwaccel
                                           Change boot default only
 
-Active backend = the one whose listener nft 443 redirects to.
+Active backend = the one :443 (or the web gateway behind it) serves.
 EOF
     exit 1
 }
@@ -88,6 +90,20 @@ save_default() {
     printf '%s\n' "$1" > "$CONFIG"
 }
 
+# apply_443: point :443 at the active backend. mazix-443 (module 05) knows
+# about the web gateway (module 15) and reads $CONFIG, so save_default must
+# run first. Without mazix-443 (older installs) we fall back to the
+# original direct nft rewrite.
+MAZIX_443="/usr/local/sbin/mazix-443"
+apply_443() {
+    local port="$1"
+    if [ -x "$MAZIX_443" ]; then
+        "$MAZIX_443" apply
+    else
+        write_nft "$port"
+    fi
+}
+
 switch_to_kasmvnc() {
     # set +e block: in the previous version, `set -e` + a `set -euo pipefail`
     # script + `user_systemctl ... || true` interacted in a way that the
@@ -102,12 +118,12 @@ switch_to_kasmvnc() {
     log_step "switch_to_kasmvnc: enabling kasmvnc user service"
     user_systemctl enable --now kasmvnc.service
     log_step "  rc=$? (enable kasmvnc)"
-    log_step "switch_to_kasmvnc: writing nft 8443"
-    write_nft 8443
-    log_step "  rc=$? (write_nft 8443)"
     log_step "switch_to_kasmvnc: save_default kasmvnc"
     save_default kasmvnc
     log_step "  rc=$? (save_default)"
+    log_step "switch_to_kasmvnc: applying :443 (8443 or gateway)"
+    apply_443 8443
+    log_step "  rc=$? (apply_443 8443)"
     log_step "switch_to_kasmvnc: done"
     set -e
 }
@@ -123,12 +139,12 @@ switch_to_hwaccel() {
     log_step "switch_to_hwaccel: enabling websockify-tls"
     systemctl enable --now websockify-tls.service
     log_step "  rc=$? (enable websockify-tls)"
-    log_step "switch_to_hwaccel: writing nft 8444"
-    write_nft 8444
-    log_step "  rc=$? (write_nft 8444)"
     log_step "switch_to_hwaccel: save_default hwaccel"
     save_default hwaccel
     log_step "  rc=$? (save_default)"
+    log_step "switch_to_hwaccel: applying :443 (8444 or gateway)"
+    apply_443 8444
+    log_step "  rc=$? (apply_443 8444)"
     log_step "switch_to_hwaccel: done"
     set -e
 }
@@ -149,9 +165,12 @@ case "$cmd" in
         printf "%-13s : %s\n" "KasmVNC"    "$(user_systemctl is-active kasmvnc.service 2>/dev/null)"
         printf "%-13s : %s\n" "x11vnc"     "$(systemctl is-active x11vnc.service 2>/dev/null)"
         printf "%-13s : %s\n" "websockify" "$(systemctl is-active websockify-tls.service 2>/dev/null)"
-        local_port=$(sudo nft list table inet portfwd 2>/dev/null | grep -oP 'redirect to :\K\d+' | head -1 || true)
+        local_port=$(nft list table inet portfwd 2>/dev/null | grep -oP 'redirect to :\K\d+' | head -1 || true)
         echo
         printf "%-13s : %s\n" "443 redirect" "${local_port:-none}"
+        if [ -f /etc/mazix/gateway.enabled ]; then
+            printf "%-13s : %s\n" "web gateway" "nginx $(systemctl is-active nginx.service 2>/dev/null) (:8442 → active backend)"
+        fi
         ;;
     set-default)
         target="${2:?backend name required}"

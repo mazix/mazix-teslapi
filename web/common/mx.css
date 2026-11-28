@@ -1,0 +1,129 @@
+/* maziX TeslaPI — shared styles for the launcher and media pages.
+   Palette matches the Tk "maziX TeslaPI Settings" window (module 14). */
+:root {
+  --bg: #1c2230;
+  --bg-deep: #10141d;
+  --card: #262d3e;
+  --card-hover: #2e3649;
+  --fg: #e8ecf1;
+  --muted: #8a93a4;
+  --accent: #3aa56a;
+  --warn: #f1c40f;
+  --danger: #e74c3c;
+  --radius: 18px;
+  --tap: 64px;               /* minimum touch target on the car screen */
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg-deep);
+  color: var(--fg);
+  font: 18px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  cursor: pointer;
+}
+
+/* ---------- full-screen media pages ---------- */
+
+.mx-stage {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.mx-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.mx-status {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  text-align: center;
+  padding: 24px;
+  pointer-events: none;
+  transition: opacity .25s;
+}
+.mx-status[hidden] { display: none; }
+.mx-status .mx-status-title { font-size: 28px; font-weight: 600; }
+.mx-status .mx-status-detail { color: var(--muted); max-width: 640px; }
+.mx-status .mx-spinner {
+  width: 42px; height: 42px;
+  border: 4px solid #ffffff22;
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: mx-spin 1s linear infinite;
+}
+@keyframes mx-spin { to { transform: rotate(360deg); } }
+
+.mx-bar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  pointer-events: none;
+  transition: opacity .3s;
+}
+.mx-bar.mx-hidden { opacity: 0; }
+/* An invisible bar must not swallow touches meant for the video (CarPlay). */
+.mx-bar.mx-hidden .mx-btn { pointer-events: none; }
+.mx-bar .mx-spacer { flex: 1; }
+.mx-btn {
+  pointer-events: auto;
+  min-width: var(--tap);
+  height: var(--tap);
+  padding: 0 18px;
+  border-radius: 32px;
+  background: #00000099;
+  backdrop-filter: blur(6px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 18px;
+}
+.mx-btn:active { background: #000000cc; }
+.mx-btn[hidden] { display: none; }
+.mx-pill {
+  pointer-events: none;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: #00000088;
+  color: var(--muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.mx-pill[hidden] { display: none; }
+
+.mx-unlock {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  pointer-events: auto;
+}

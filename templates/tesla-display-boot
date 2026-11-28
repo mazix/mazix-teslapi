@@ -3,12 +3,13 @@
 #
 # Runs from a system unit (root, no user DBus session), so we deliberately
 # don't touch the user-level kasmvnc.service — linger already brings it
-# up. We only set the nft 443 redirect and start/stop the system-level
-# hwaccel services (x11vnc + websockify-tls).
+# up. We only start/stop the system-level hwaccel services (x11vnc +
+# websockify-tls) and re-point :443 (directly, or via the web gateway).
 set -e
 
 ACTIVE="$(cat /etc/tesla-display/active 2>/dev/null || echo kasmvnc)"
 NFT_CONF="/etc/nftables.d/port-redirect.conf"
+MAZIX_443="/usr/local/sbin/mazix-443"
 
 write_nft() {
     local port="$1"
@@ -26,14 +27,24 @@ EOF
     nft -f "$NFT_CONF"
 }
 
+# mazix-443 (module 05) knows about the web gateway; older installs
+# without it keep the original direct rewrite.
+apply_443() {
+    if [ -x "$MAZIX_443" ]; then
+        "$MAZIX_443" apply
+    else
+        write_nft "$1"
+    fi
+}
+
 case "$ACTIVE" in
     kasmvnc)
         systemctl stop x11vnc.service websockify-tls.service 2>/dev/null || true
-        write_nft 8443
+        apply_443 8443
         ;;
     hwaccel)
         systemctl start x11vnc.service websockify-tls.service
-        write_nft 8444
+        apply_443 8444
         ;;
     *)
         echo "tesla-display-boot: unknown backend in /etc/tesla-display/active: $ACTIVE" >&2

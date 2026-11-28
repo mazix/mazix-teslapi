@@ -1,5 +1,5 @@
 #!/bin/bash
-# Master installer for tesla-pi-station.
+# Master installer for maziX TeslaPI (formerly tesla-pi-station).
 # Reads config.env, runs each numbered module in order.
 # Modules are idempotent — safe to re-run.
 
@@ -30,6 +30,14 @@ MODULES=(
   "12-hdmi-capture"
   "13-carplay"
   "14-settings-gui"
+  "15-gateway"
+  "16-hdmi-stream"
+  "17-carplay-bridge"
+)
+
+# Opt-in modules: not part of a plain ./install.sh, run them by name.
+OPTIONAL_MODULES=(
+  "10-desktop-tweaks"
 )
 
 usage() {
@@ -40,6 +48,9 @@ With no args, runs all modules in order. Otherwise runs only the named ones.
 
 Available modules:
 $(printf '  %s\n' "${MODULES[@]}")
+
+Optional (run by name only):
+$(printf '  %s\n' "${OPTIONAL_MODULES[@]}")
 
 Examples:
   $0                                # everything
