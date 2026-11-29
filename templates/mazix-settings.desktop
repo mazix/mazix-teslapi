@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=maziX Settings
+Name[tr]=maziX Ayarlar
+GenericName=maziX TeslaPI settings
+Comment=Bluetooth, sound, desktop backend, CarPlay/HDMI and system settings — the launcher's Settings page, opened in the browser
+Comment[tr]=Bluetooth, ses, masaüstü, CarPlay/HDMI ve sistem ayarları — başlatıcının Ayarlar sayfası, tarayıcıda açılır
+Exec=xdg-open http://127.0.0.1:8440/mx/settings/
+Icon=/usr/local/share/mazix/www/icons/settings.svg
+Terminal=false
+Categories=Settings;System;
+StartupNotify=false

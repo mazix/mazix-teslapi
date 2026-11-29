@@ -1,0 +1,62 @@
+# maziX TeslaPI web gateway (module 15).
+# Rendered from templates/nginx-mazix-gateway.conf.tmpl — edit the template
+# and re-run `./install.sh 15-gateway` rather than editing this file.
+#
+#   :443 ──nft──► :8442 (this server, Let's Encrypt cert)
+#     /                  → 302 /mx/  (home launcher)
+#     /mx/…              → launcher, media pages, Settings page (static)
+#     /mx/svc/hdmi/…     → mazix-hdmi-stream     127.0.0.1:8091 (WebSocket)
+#     /mx/svc/carplay/…  → mazix-carplay-bridge  127.0.0.1:8092 (WebSocket)
+#     /mx/svc/settings/… → mazix-settings        127.0.0.1:8093
+#     everything else    → active remote desktop (KasmVNC :8443 / noVNC :8444)
+#
+#   127.0.0.1:8440 — the same /mx/ apps for the Pi's own screen (desktop
+#   "maziX Settings" shortcut). Plain HTTP is fine there: browsers treat
+#   loopback as a secure context, and nothing leaves the Pi.
+#
+# The /mx/ locations live in snippets/mazix-app.conf; the desktop upstream in
+# conf.d/mazix-desktop-upstream.conf, rewritten by mazix-443 whenever
+# tesla-display switches backends.
+
+map $http_upgrade $mazix_connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 8442 ssl;
+    server_name ${DOMAIN} _;
+
+    ssl_certificate     ${CERT_FILE};
+    ssl_certificate_key ${KEY_FILE};
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_session_cache   shared:mazix_tls:2m;
+
+    # Tesla lands on the launcher. The launcher's Desktop tile asks for
+    # "/?desktop=1", which still reaches the remote desktop's own page.
+    location = / {
+        if ($arg_desktop = "") {
+            return 302 /mx/;
+        }
+        include /etc/nginx/snippets/mazix-desktop-proxy.conf;
+    }
+
+    include /etc/nginx/snippets/mazix-app.conf;
+
+    # Everything else belongs to the remote desktop (assets, /websockify,
+    # KasmVNC's own /api/…, downloads, …).
+    location / {
+        include /etc/nginx/snippets/mazix-desktop-proxy.conf;
+    }
+}
+
+server {
+    listen 127.0.0.1:8440;
+    server_name localhost 127.0.0.1;
+
+    location = / {
+        return 302 /mx/;
+    }
+
+    include /etc/nginx/snippets/mazix-app.conf;
+}

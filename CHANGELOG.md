@@ -6,6 +6,131 @@ marked **live-only** were applied to the running Pi but not committed to
 the repo (yet) — they're either user-specific (Turkish keyboard layout)
 or out-of-scope tweaks (mate-polkit duplicate suppression).
 
+## 2026-11-29 — Settings move into the launcher (v0.5)
+
+The Tk "maziX TeslaPI Settings" window only existed on the Pi's own
+desktop: changing anything from the car meant opening the Desktop tile and
+poking a desktop app through VNC. Settings is now a launcher tile next to
+CarPlay and HDMI, made for the car's touch screen, and the settings that
+had no reason to exist are gone.
+
+### Added
+- **Settings page** (`https://DOMAIN/mx/settings/`, module 15), backed by
+  `mazix-settings` (aiohttp user service on `127.0.0.1:8093`):
+  - **Bluetooth & sound** — scan, one-tap *Pair & connect* (pair + trust +
+    connect), disconnect, forget; *Make visible* for pairing from the car's
+    side (whatever pairs during those 3 minutes is trusted automatically);
+    every PipeWire sink as a sound output, and a *Play sound here* button on
+    connected Bluetooth devices.
+  - **Desktop** — KasmVNC ↔ accelerated through `tesla-display`, with the
+    state of the services behind it. The backend is its own systemd unit, so
+    the cgroup trap of 2026-05-13 can't happen (no `systemd-run --scope`).
+  - **CarPlay & HDMI** — the `HDMI_*` / `CARPLAY_*` options as touch
+    controls (HDMI sizes and frame rates come from the capture stick).
+    Saving rewrites the service's env file *and* `config.env` (comments and
+    quoting kept, so re-running a module doesn't undo it) and restarts it.
+  - **System** — version, temperature, power supply (under-voltage /
+    throttling from `vcgencmd get_throttled`), memory, storage, hotspot
+    clients, upstream interface; *Restart Pi* / *Power off*.
+  - Launcher badge: temperature; warns on under-voltage or ≥ 80 °C.
+  - English / Turkish, phone-width layout for the hotspot's other devices.
+- **Unlock with the desktop (KasmVNC) password**, checked against
+  `~/.kasmpasswd` (users with write/owner rights). HttpOnly, SameSite=Strict
+  cookie (Secure over https) for `SETTINGS_SESSION_DAYS` (30); changing the
+  KasmVNC password signs every browser out. 5 failed attempts per client per
+  5 minutes, every POST needs an `X-Mazix` header (no cross-site forms).
+  `SETTINGS_AUTH=off` turns the lock off.
+- `/etc/sudoers.d/mazix-settings` — `systemctl reboot` and
+  `systemctl poweroff` only, checked with `visudo`.
+- nginx: the `/mx/…` locations moved to `snippets/mazix-app.conf`, shared by
+  the car's TLS server and a new loopback-only one on `127.0.0.1:8440` for the
+  Pi's own screen. The desktop icon **maziX Settings** opens the page there.
+- Tests: `services/settings/test_mazix_settings.py` (unittest; fake
+  `bluetoothctl`, `pactl`, `systemctl`, `sudo`, `tesla-display`, … on PATH).
+
+### Removed
+- **Module 14** (`14-settings-gui.sh`) and the Tk window
+  (`templates/teslapi-settings.*`). Module 15 deletes `~/teslapi-settings`
+  and its desktop icon.
+- The separate **boot default** control: switching the desktop already
+  makes it the boot default (`tesla-display set-default` is still there).
+- The **Trust** button (see *Pair & connect* / *Make visible*), the
+  **Refresh** buttons (the page refreshes itself), the raw
+  `tesla-display status` text box and the hard-coded "v1.0" About tab.
+
+### Fixed
+- *Set as Audio Out* picked the **first** `bluez_output` sink, not the
+  selected device's. Sinks are now listed and matched to their device.
+- `mazix-hdmi-stream` no longer writes a journal line for every launcher
+  badge poll (every 4 s, all day, on an SD card).
+- The Desktop tile no longer says "& settings"; it got a Turkish subtitle.
+
+### Upgrading an existing Pi
+```bash
+git pull
+# optional: copy SETTINGS_AUTH / SETTINGS_SESSION_DAYS from config.example.env
+./install.sh 05-port-redirect 15-gateway 16-hdmi-stream
+```
+Then open the launcher → **Settings** and unlock it with the desktop
+password. (`05` refreshes `mazix-443` for the Desktop tile text, `16` the
+HDMI logging fix.)
+
+## 2026-11-28 — Home launcher + media straight into the car's browser (v0.4)
+
+Video used to reach the car only through KasmVNC: the Pi decoded the HDMI
+stick's JPEGs / the CarPlay dongle's H.264 into the X session and KasmVNC
+re-encoded the screen, capped at 854×480 in video mode. The new path sends
+the already-compressed stream to the car untouched and lets the car's
+browser decode it and draw it on a canvas.
+
+### Added
+- **Web gateway + home launcher** (module 15). nginx on `:8442` with the
+  existing Let's Encrypt cert; `https://DOMAIN/` now opens a touch launcher
+  (CarPlay, HDMI, Desktop tiles with live status badges). Everything that
+  isn't the launcher or a media service is proxied to the active desktop
+  backend, so KasmVNC / hwaccel work unchanged behind the Desktop tile.
+  Tile registry = JSON files in `/usr/local/share/mazix/www/tiles/`.
+- **`mazix-443`** — single owner of the `:443` nft redirect (module 05).
+  Picks gateway `:8442` when nginx is healthy, otherwise the desktop
+  backend directly; `tesla-display` and the boot applier delegate to it.
+- **HDMI direct stream** (module 16, `mazix-hdmi-stream`). ffmpeg copies the
+  stick's MJPEG (`-c:v copy`, `mjpeg2jpeg` for missing Huffman tables), the
+  service fans the newest frame out over a WebSocket, the page draws it with
+  `createImageBitmap` on a canvas. Native resolution, near-zero Pi CPU, slow
+  clients skip frames instead of lagging. Audio: Bluetooth loopback
+  (default) or PCM into the page.
+- **CarPlay bridge** (module 17, `mazix-carplay-bridge`). node-carplay's
+  Node driver owns the dongle; H.264 access units go to the car untouched
+  (late joiners start on an IDR with cached SPS/PPS), the page decodes with
+  WebCodecs and sends touches back. Audio from the dongle's PCM → PipeWire
+  (Bluetooth) or the page. Demo mode (`CARPLAY_DEMO_FILE`) for testing the
+  car side without a dongle.
+- **Module 10 (optional)** `10-desktop-tweaks.sh` + `tools/capture-live-tweaks.sh`
+  for the live-only tweaks listed below.
+- Tests: `services/hdmi-stream/test_mazix_hdmi_stream.py` (unittest,
+  includes an ffmpeg end-to-end run) and `services/carplay-bridge/test/`
+  (`npm test`, includes a demo-mode end-to-end run).
+
+### Changed
+- KasmVNC video-mode cap is configurable (`KASMVNC_VIDEO_W/H/QUALITY`);
+  `config.example.env` now suggests 1280×720 @ 5. Existing `config.env`
+  files without the keys keep 854×480 @ 3.
+- CarPlay kiosk (module 13) pauses the bridge while it runs — only one
+  program can own the dongle.
+- `templates/port-redirect.nft` removed; the rule is generated by `mazix-443`.
+- README module table: `10-bt-gui.sh` (replaced by module 14 long ago)
+  removed, modules 14–17 added.
+
+### Upgrading an existing Pi
+```bash
+git pull
+# copy the new KASMVNC_VIDEO_*, HDMI_* and CARPLAY_* keys from
+# config.example.env into config.env, then:
+./install.sh 05-port-redirect 11-hwaccel-display 15-gateway 16-hdmi-stream 17-carplay-bridge
+./install.sh 13-carplay          # only if you use the on-Pi kiosk (bridge pause)
+./install.sh 06-kasmvnc          # only if you changed KASMVNC_VIDEO_*
+```
+
 ## 2026-05-13 — Switcher self-heals through KasmVNC's cgroup
 
 ### Fixed

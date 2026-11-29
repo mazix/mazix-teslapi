@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CarPlay · maziX TeslaPI</title>
+  <link rel="icon" href="/mx/icons/mazix.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/mx/common/mx.css">
+  <style>
+    .mx-hint { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%);
+               pointer-events: none; transition: opacity .4s; }
+    .mx-hint.mx-gone { opacity: 0; }
+  </style>
+</head>
+<body>
+  <div class="mx-stage" id="stage">
+    <canvas id="video"></canvas>
+    <div id="status"></div>
+    <div class="mx-bar" id="bar">
+      <button class="mx-btn" id="home">◀ <span data-t="home"></span></button>
+      <span class="mx-spacer"></span>
+      <span class="mx-pill" id="stats" hidden></span>
+      <button class="mx-btn" id="fullscreen">⛶</button>
+    </div>
+    <span class="mx-pill mx-hint" id="hint"></span>
+    <button class="mx-btn mx-unlock" id="unlock" hidden>🔊 <span data-t="sound_on"></span></button>
+  </div>
+  <script type="module" src="/mx/carplay/carplay.js"></script>
+</body>
+</html>

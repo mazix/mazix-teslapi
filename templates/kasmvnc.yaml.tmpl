@@ -22,11 +22,11 @@ encoding:
     min_quality: 4
     max_quality: 7
   video_encoding_mode:
-    jpeg_quality: 3
-    webp_quality: 3
+    jpeg_quality: ${KASMVNC_VIDEO_QUALITY}
+    webp_quality: ${KASMVNC_VIDEO_QUALITY}
     max_resolution:
-      width: 854
-      height: 480
+      width: ${KASMVNC_VIDEO_W}
+      height: ${KASMVNC_VIDEO_H}
     enter_video_encoding_mode:
       time_threshold: 1
       area_threshold: 25%

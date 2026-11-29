@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>maziX TeslaPI</title>
+  <link rel="icon" href="/mx/icons/mazix.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/mx/common/mx.css">
+  <style>
+    body { background: radial-gradient(1200px 700px at 20% -10%, #2b3447 0%, var(--bg) 45%, var(--bg-deep) 100%); }
+    .wrap { max-width: 1500px; margin: 0 auto; padding: 36px 40px 28px; min-height: 100%; display: flex; flex-direction: column; }
+    header { display: flex; align-items: center; gap: 18px; margin-bottom: 30px; }
+    header img { width: 56px; height: 56px; }
+    header h1 { margin: 0; font-size: 30px; font-weight: 650; letter-spacing: .2px; }
+    header .sub { color: var(--muted); font-size: 16px; }
+    header .clock { margin-left: auto; font-size: 34px; font-weight: 300; font-variant-numeric: tabular-nums; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 22px; }
+    .tile {
+      position: relative; display: flex; flex-direction: column; gap: 14px;
+      min-height: 220px; padding: 26px; border-radius: var(--radius);
+      background: var(--card); color: var(--fg); text-decoration: none;
+      box-shadow: 0 10px 30px #0006; transition: transform .12s, background .12s;
+    }
+    .tile:active { transform: scale(.98); background: var(--card-hover); }
+    .tile img { width: 76px; height: 76px; }
+    .tile .title { font-size: 26px; font-weight: 600; }
+    .tile .subtitle { color: var(--muted); font-size: 16px; }
+    .badge { margin-top: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 15px; color: var(--muted); }
+    .badge::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #5b6476; }
+    .badge.ok::before { background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+    .badge.warn::before { background: var(--warn); }
+    .badge.off::before { background: var(--danger); }
+    .empty { color: var(--muted); padding: 40px 0; }
+    footer { margin-top: auto; padding-top: 28px; color: #5b6476; font-size: 14px; display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <img src="/mx/icons/mazix.svg" alt="">
+      <div>
+        <h1>maziX TeslaPI</h1>
+        <div class="sub" id="sub"></div>
+      </div>
+      <div class="clock" id="clock"></div>
+    </header>
+    <main class="grid" id="grid"></main>
+    <footer>
+      <span id="host"></span>
+      <span>maziX TeslaPI</span>
+    </footer>
+  </div>
+  <script type="module" src="/mx/launcher.js"></script>
+</body>
+</html>

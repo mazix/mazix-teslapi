@@ -19,7 +19,7 @@ PKGS=(
   dbus-x11 x11-xserver-utils
   # Misc
   curl wget ca-certificates openssl gettext-base
-  # Tk for the BT GUI
+  # Tk for the desktop HDMI viewer / CarPlay kiosk close overlays (modules 12, 13)
   python3-tk python3-evdev
 )
 

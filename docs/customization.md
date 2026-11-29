@@ -101,6 +101,117 @@ KASMVNC_FPS=20
 
 Re-run module 06.
 
+KasmVNC's *video mode* (what it switches to when a region keeps changing)
+used to be hard-coded to 854×480 at quality 3. It is now:
+
+```bash
+KASMVNC_VIDEO_W=1280
+KASMVNC_VIDEO_H=720
+KASMVNC_VIDEO_QUALITY=5   # 0-9
+```
+
+Higher values cost Pi CPU; watch `top` while a video plays and step back if
+Xvnc pegs the cores. A `config.env` without these keys keeps 854×480 @ 3.
+HDMI and CarPlay don't depend on it any more (modules 16 / 17 bypass VNC).
+
+## Web gateway + launcher (module 15)
+
+nginx on `:8442` sits behind the `:443` redirect. Paths:
+
+| Path | Goes to |
+|------|---------|
+| `/` | 302 → `/mx/` (the launcher) |
+| `/?desktop=1`, everything not below | the active remote desktop (KasmVNC `:8443` or hwaccel `:8444`) |
+| `/mx/` | launcher + media pages from `/usr/local/share/mazix/www` |
+| `/mx/tiles/` | JSON listing of the tile registry |
+| `/mx/svc/hdmi/` | `mazix-hdmi-stream` on `127.0.0.1:8091` |
+| `/mx/svc/carplay/` | `mazix-carplay-bridge` on `127.0.0.1:8092` |
+| `/mx/svc/settings/` | `mazix-settings` on `127.0.0.1:8093` (Settings page) |
+
+The same `/mx/…` paths are also served on `http://127.0.0.1:8440/` for the
+Pi's own screen (loopback only, no TLS needed there).
+
+**Add your own tile**: drop a JSON file into
+`/usr/local/share/mazix/www/tiles/` — it shows up on the next launcher load:
+
+```json
+{
+  "id": "music",
+  "title": "Music",
+  "title_tr": "Müzik",
+  "subtitle": "Navidrome on the Pi",
+  "href": "https://music.example.com/",
+  "icon": "/mx/icons/mazix.svg",
+  "order": 40
+}
+```
+
+Optional `"status": "<url>"` makes the launcher poll that URL for
+`{"badge": {"level": "ok|warn|off", "text": "…", "text_tr": "…"}}`.
+
+**Back to the old behaviour** (desktop straight on `:443`): `sudo rm
+/etc/mazix/gateway.enabled && sudo mazix-443 apply`. Re-run module 15 to
+switch back. If nginx ever fails its config test or isn't running,
+`mazix-443` falls back to the direct redirect on its own.
+
+## Settings page (module 15)
+
+| Var | Default | Notes |
+|-----|---------|-------|
+| `SETTINGS_AUTH` | `kasm` | `kasm` = unlock with the desktop (KasmVNC) password from `~/.kasmpasswd`. `off` = no lock (anyone on the hotspot can change settings). |
+| `SETTINGS_SESSION_DAYS` | `30` | How long a browser stays unlocked. Changing the KasmVNC password ends all sessions early. |
+
+Re-run `./install.sh 15-gateway` after changing them. The HDMI and CarPlay
+options below can also be changed on the page (*Settings → CarPlay &
+HDMI*); it writes the service's env file **and** `config.env`, keeping your
+comments, so the two never drift apart.
+
+## HDMI direct stream (module 16)
+
+Set in `config.env` (or on the Settings page), then re-run
+`./install.sh 16-hdmi-stream` (or edit
+`~/.config/mazix/hdmi-stream.env` and `systemctl --user restart
+mazix-hdmi-stream`):
+
+| Var | Default | Notes |
+|-----|---------|-------|
+| `HDMI_DEV` | `auto` | First `/dev/video*` that offers MJPG, or a fixed path. |
+| `HDMI_STREAM_W` / `HDMI_STREAM_H` | `1280` / `720` | Must be a mode the stick offers (`v4l2-ctl --list-formats-ext`). |
+| `HDMI_STREAM_FPS` | `30` | The stick's JPEGs travel as-is: 1080p30 is ~30–60 Mb/s, too much for many 2.4 GHz links. |
+| `HDMI_AUDIO` | `bt` | `bt` = PipeWire loopback to the default sink (Bluetooth to the car), `browser` = PCM over the WebSocket into the page (one tap to enable), `off`. |
+| `HDMI_AUDIO_SRC` | `auto` | PipeWire source of the stick. |
+
+The stream only holds the stick while a page is watching (it lets go 5 s
+after the last viewer leaves), so the module 12 desktop viewer can still be
+used — just not at the same moment.
+
+## CarPlay bridge (module 17)
+
+Set in `config.env` (or on the Settings page), then re-run
+`./install.sh 17-carplay-bridge` (or edit
+`~/.config/mazix/carplay-bridge.env` and `systemctl --user restart
+mazix-carplay-bridge`):
+
+| Var | Default | Notes |
+|-----|---------|-------|
+| `CARPLAY_W` / `CARPLAY_H` | `1280` / `720` | Resolution the dongle renders. Matching the car browser's aspect avoids black bars. |
+| `CARPLAY_FPS` | `30` | |
+| `CARPLAY_DPI` | `160` | Larger → bigger CarPlay UI elements. |
+| `CARPLAY_AUDIO` | `pipewire` | `pipewire` (default sink, i.e. Bluetooth to the car), `browser` (Web Audio in the page), `both`, `off`. |
+| `CARPLAY_WIFI` | `5ghz` | Dongle ↔ phone Wi-Fi band. |
+| `CARPLAY_HAND` | `lhd` | `rhd` mirrors the CarPlay layout. |
+| `CARPLAY_NAME` | `maziX` | Name the phone sees when pairing. |
+
+**Without a dongle** — check the car side with any H.264 file:
+
+```bash
+ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=30 -t 10 -c:v libx264 -g 30 -bf 0 /tmp/demo.h264
+systemctl --user stop mazix-carplay-bridge
+CARPLAY_DEMO_FILE=/tmp/demo.h264 node ~/.local/lib/mazix/carplay-bridge/bridge.mjs
+```
+
+Touches are logged instead of sent to a phone.
+
 ## Skip modules
 
 The installer accepts module names:

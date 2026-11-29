@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="frame" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a4357"/>
+      <stop offset="1" stop-color="#1b2130"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5fc3ff"/>
+      <stop offset="1" stop-color="#2a6fd4"/>
+    </linearGradient>
+  </defs>
+  <!-- monitor -->
+  <rect x="10" y="18" width="108" height="72" rx="10" fill="url(#frame)"/>
+  <rect x="18" y="26" width="92" height="56" rx="4" fill="url(#screen)"/>
+  <!-- desktop: a window and two icons -->
+  <rect x="44" y="36" width="54" height="36" rx="3" fill="#e8ecf1" opacity=".92"/>
+  <rect x="44" y="36" width="54" height="7" rx="3" fill="#8a93a4"/>
+  <rect x="26" y="36" width="10" height="10" rx="2" fill="#e8ecf1" opacity=".8"/>
+  <rect x="26" y="54" width="10" height="10" rx="2" fill="#e8ecf1" opacity=".8"/>
+  <!-- stand -->
+  <path d="M52 90 L76 90 L80 106 L48 106 Z" fill="#2a3142"/>
+  <rect x="36" y="104" width="56" height="8" rx="4" fill="#3a4357"/>
+</svg>

@@ -2,7 +2,9 @@
 Description=Apply tesla-display boot default (which backend serves :443)
 # Run after the network is up and KasmVNC user service has had a chance
 # to settle. Before lightdm? doesn't matter — Xorg :0 is independent.
-After=network-online.target nftables.service
+# nginx.service: when the web gateway (module 15) is installed, mazix-443
+# checks that nginx is up before pointing :443 at it. Harmless otherwise.
+After=network-online.target nftables.service nginx.service
 Wants=network-online.target
 
 [Service]

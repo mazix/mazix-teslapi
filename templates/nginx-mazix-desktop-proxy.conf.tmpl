@@ -1,0 +1,16 @@
+# maziX gateway → remote desktop backend (KasmVNC or noVNC), TLS on both legs.
+# Installed by module 15 to /etc/nginx/snippets/mazix-desktop-proxy.conf.
+proxy_pass https://mazix_desktop;
+proxy_http_version 1.1;
+proxy_set_header Host $host;
+proxy_set_header Upgrade $http_upgrade;
+proxy_set_header Connection $mazix_connection_upgrade;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto https;
+proxy_ssl_server_name on;
+proxy_ssl_name ${DOMAIN};
+proxy_buffering off;
+proxy_request_buffering off;
+proxy_read_timeout 1d;
+proxy_send_timeout 1d;
+client_max_body_size 0;

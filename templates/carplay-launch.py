@@ -8,15 +8,39 @@ from a touchscreen.
 
 Audio comes out of the dongle as a USB audio class device and is loop-routed
 to the default sink (the BT-to-Tesla audio path, normally) via PipeWire.
+
+Only one program can own the dongle. If the CarPlay bridge (module 17,
+mazix-carplay-bridge) is running, it is stopped while the kiosk is open and
+started again when the kiosk closes.
 """
 import os
 import re
 import signal
 import subprocess
 import threading
+import time
 import tkinter as tk
 
 KIOSK_URL = os.environ.get("CARPLAY_URL", "http://localhost:5005/")
+BRIDGE_UNIT = "mazix-carplay-bridge.service"
+
+
+def bridge_pause():
+    """Stop the module 17 bridge if it runs; return whether it was running."""
+    try:
+        active = subprocess.run(["systemctl", "--user", "is-active", "--quiet", BRIDGE_UNIT],
+                                timeout=5).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if active:
+        subprocess.run(["systemctl", "--user", "stop", BRIDGE_UNIT], timeout=20)
+        time.sleep(2)   # the dongle re-enumerates after the bridge lets go
+    return active
+
+
+def bridge_resume(was_running):
+    if was_running:
+        subprocess.run(["systemctl", "--user", "start", BRIDGE_UNIT], timeout=20)
 
 
 def detect_audio_source():
@@ -126,13 +150,18 @@ def build_overlay(on_close):
 
 
 def main():
+    bridge_was_running = bridge_pause()
     audio_src = os.environ.get("CARPLAY_AUDIO_SRC") or detect_audio_source()
     loopback_id = load_loopback(audio_src)
 
     chromium = spawn_chromium()
     closed = {"flag": False}
+    cleaned = {"flag": False}
 
     def cleanup():
+        if cleaned["flag"]:
+            return
+        cleaned["flag"] = True
         if chromium.poll() is None:
             chromium.terminate()
             try:
@@ -140,6 +169,7 @@ def main():
             except subprocess.TimeoutExpired:
                 chromium.kill()
         unload_loopback(loopback_id)
+        bridge_resume(bridge_was_running)
 
     def shutdown_then_exit():
         if closed["flag"]:

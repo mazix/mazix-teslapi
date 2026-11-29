@@ -1,0 +1,7 @@
+[Desktop Entry]
+# User-level override of /etc/xdg/autostart/polkit-mate-authentication-agent-1.desktop.
+# LXDE-pi already starts its own polkit agent; the second one only produces
+# the GDBus "an authentication agent already exists" popup.
+Type=Application
+Name=MATE PolicyKit agent (disabled by maziX TeslaPI)
+Hidden=true

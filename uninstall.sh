@@ -23,6 +23,31 @@ rm -f "$HOME/.config/systemd/user/kasmvnc.service" \
       "$HOME/.config/systemd/user/bt-agent.service"
 systemctl --user daemon-reload
 
+step "Removing direct media streams + Settings backend (modules 15, 16, 17)"
+systemctl --user disable --now mazix-hdmi-stream.service mazix-carplay-bridge.service \
+  mazix-settings.service 2>/dev/null || true
+rm -f "$HOME/.config/systemd/user/mazix-hdmi-stream.service" \
+      "$HOME/.config/systemd/user/mazix-carplay-bridge.service" \
+      "$HOME/.config/systemd/user/mazix-settings.service"
+rm -rf "$HOME/.local/lib/mazix" "$HOME/.config/mazix"
+systemctl --user daemon-reload
+
+step "Removing web gateway + launcher + Settings page (module 15)"
+sudo systemctl disable --now mazix-gateway-cert.path 2>/dev/null || true
+sudo rm -f /etc/systemd/system/mazix-gateway-cert.path \
+           /etc/systemd/system/mazix-gateway-cert.service \
+           /etc/nginx/sites-enabled/mazix-gateway \
+           /etc/nginx/sites-available/mazix-gateway \
+           /etc/nginx/snippets/mazix-app.conf \
+           /etc/nginx/snippets/mazix-desktop-proxy.conf \
+           /etc/nginx/snippets/mazix-ws-proxy.conf \
+           /etc/nginx/conf.d/mazix-desktop-upstream.conf \
+           /etc/sudoers.d/mazix-settings
+sudo rm -rf /etc/mazix /usr/local/share/mazix
+sudo systemctl daemon-reload
+sudo systemctl reload nginx 2>/dev/null || true
+sudo rm -f /usr/local/sbin/mazix-443
+
 step "Removing nftables drop-ins"
 sudo rm -f /etc/nftables.d/ttl-fix.conf /etc/nftables.d/port-redirect.conf
 sudo nft list ruleset > /tmp/nft.bak || true
@@ -36,9 +61,11 @@ step "Removing hotspot connection"
 sudo nmcli connection down pi-hotspot 2>/dev/null || true
 sudo nmcli connection delete pi-hotspot 2>/dev/null || true
 
-step "Removing GUI app"
-rm -rf "$HOME/bt-audio"
-rm -f "$HOME/Desktop/btaudio.desktop"
+step "Removing desktop shortcuts (Settings, older GUI apps)"
+rm -rf "$HOME/bt-audio" "$HOME/teslapi-settings"
+rm -f "$HOME/Desktop/btaudio.desktop" \
+      "$HOME/Desktop/teslapi-settings.desktop" \
+      "$HOME/Desktop/mazix-settings.desktop"
 
 step "Resetting BT class to default (computer)"
 sudo sed -i 's|^Class\s*=.*|#Class = 0x000100|' /etc/bluetooth/main.conf || true
