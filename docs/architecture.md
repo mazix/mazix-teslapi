@@ -97,15 +97,19 @@ the longer story.
 
 ```
 Tesla ──443──► nft redirect ──► nginx :8442 (LE cert)
-                                  ├─ /                → 302 /mx/
-                                  ├─ /mx/             → launcher + media pages
-                                  │                     /usr/local/share/mazix/www
-                                  ├─ /mx/tiles/       → JSON autoindex (tile registry)
-                                  ├─ /mx/svc/hdmi/    → 127.0.0.1:8091 (module 16)
-                                  ├─ /mx/svc/carplay/ → 127.0.0.1:8092 (module 17)
-                                  └─ everything else  → upstream mazix_desktop
-                                                         (conf.d/mazix-desktop-upstream.conf,
-                                                          8443 KasmVNC | 8444 hwaccel)
+                                  ├─ /                 → 302 /mx/
+                                  ├─ /mx/              → launcher, media pages, Settings page
+                                  │                      /usr/local/share/mazix/www
+                                  ├─ /mx/tiles/        → JSON autoindex (tile registry)
+                                  ├─ /mx/svc/hdmi/     → 127.0.0.1:8091 (module 16)
+                                  ├─ /mx/svc/carplay/  → 127.0.0.1:8092 (module 17)
+                                  ├─ /mx/svc/settings/ → 127.0.0.1:8093 (mazix-settings)
+                                  └─ everything else   → upstream mazix_desktop
+                                                          (conf.d/mazix-desktop-upstream.conf,
+                                                           8443 KasmVNC | 8444 hwaccel)
+
+Pi's own screen ──► nginx 127.0.0.1:8440 (plain HTTP, loopback only)
+                                  └─ the same /mx/… locations (snippets/mazix-app.conf)
 ```
 
 - **One owner for :443.** `mazix-443 apply` reads `/etc/tesla-display/active`
@@ -122,6 +126,43 @@ Tesla ──443──► nft redirect ──► nginx :8442 (LE cert)
   a badge (`ok` / `warn` / `off`).
 - **Cert renewal.** `mazix-gateway-cert.path` watches `~/.vnc/cert.pem`
   (rewritten by acme.sh) and reloads nginx.
+- **Two servers, one set of apps.** The `/mx/…` locations live in
+  `snippets/mazix-app.conf`, included by the car's TLS server and by a
+  loopback-only server on `127.0.0.1:8440`. Browsers treat loopback as a
+  secure context, so the Pi's own Chromium (desktop icon *maziX Settings*)
+  gets the same pages without DNS or certificate tricks.
+
+## Settings page (module 15)
+
+```
+car ─► /mx/settings/ (static page) ─fetch─► /mx/svc/settings/api/… ─► mazix-settings 127.0.0.1:8093
+                                                                         ├─ bluetoothctl   (scan / pair / trust / connect / remove)
+                                                                         ├─ pactl          (sinks, default sink)
+                                                                         ├─ sudo tesla-display switch …   (/etc/sudoers.d/tesla-display)
+                                                                         ├─ ~/.config/mazix/*.env + config.env, systemctl --user restart …
+                                                                         ├─ vcgencmd, /sys/class/thermal, ip, iw
+                                                                         └─ sudo systemctl reboot|poweroff (/etc/sudoers.d/mazix-settings)
+```
+
+- **Lock.** Unlocked with the desktop password: the service checks it with
+  `crypt(3)` against `~/.kasmpasswd` (KasmVNC's own file; users with `w` or
+  `o` rights) and hands out an HMAC-signed cookie (HttpOnly, SameSite=Strict,
+  Secure over https, `Path=/mx/svc/settings/`). The signature covers a hash
+  of `~/.kasmpasswd`, so a new KasmVNC password signs every browser out. Key:
+  `~/.config/mazix/settings.secret` (0600). Five wrong passwords per client
+  address (nginx passes `X-Real-IP`) block it for five minutes.
+- **No cross-site writes.** Every POST must carry `X-Mazix: 1`, which a
+  form or image on another site can't send (and the service sends no CORS
+  headers that would let a script).
+- **Two places, one value.** Saving CarPlay / HDMI options rewrites the
+  service's env file (what systemd starts it with) and the same keys in
+  `config.env` (comments, order and quoting kept), so re-running module
+  16/17 later doesn't undo a change made in the car.
+- **Own unit, own cgroup.** The desktop switch runs `tesla-display` from
+  `mazix-settings.service`, not from the session it stops — the reason the
+  old Tk window needed `systemd-run --scope` (CHANGELOG, 2026-05-13).
+- **Badge.** `GET /status` needs no login: temperature, or a warning on
+  under-voltage / ≥ 80 °C, for the launcher tile.
 
 ## HDMI direct stream (module 16)
 
@@ -257,6 +298,7 @@ power on
        └── systemd --user
             ├── kasmvnc.service              (Xvnc :1 + LXDE-pi rpd-x session)
             ├── bt-agent.service             (pairing agent)
+            ├── mazix-settings.service       (module 15, Settings page backend :8093)
             ├── mazix-hdmi-stream.service    (module 16, idle until a page opens)
             ├── mazix-carplay-bridge.service (module 17, owns the dongle)
             └── pipewire / pipewire-pulse / wireplumber

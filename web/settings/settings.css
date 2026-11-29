@@ -1,0 +1,210 @@
+/* maziX TeslaPI — Settings page. Builds on /mx/common/mx.css (palette, .mx-btn). */
+
+body {
+  background: radial-gradient(1200px 700px at 20% -10%, #2b3447 0%, var(--bg) 45%, var(--bg-deep) 100%);
+  overflow: hidden;
+}
+
+.app { height: 100%; display: flex; flex-direction: column; max-width: 1500px; margin: 0 auto; }
+
+header.top { display: flex; align-items: center; gap: 18px; padding: 22px 32px 14px; }
+header.top img { width: 44px; height: 44px; }
+header.top h1 { margin: 0; font-size: 30px; font-weight: 650; }
+header.top .spacer { flex: 1; }
+header.top .clock { font-size: 30px; font-weight: 300; font-variant-numeric: tabular-nums; }
+header.top .mx-btn { color: var(--fg); text-decoration: none; }
+
+.layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 270px 1fr; gap: 26px; padding: 6px 32px 0; }
+
+/* ---------- tabs ---------- */
+
+nav.tabs { display: flex; flex-direction: column; gap: 10px; }
+nav.tabs button {
+  display: flex; align-items: center; gap: 14px;
+  min-height: 74px; padding: 0 20px; border-radius: 16px;
+  background: transparent; color: var(--muted); font-size: 20px; text-align: left;
+}
+nav.tabs button svg { width: 28px; height: 28px; flex: none; }
+nav.tabs button[aria-selected="true"] { background: var(--card); color: var(--fg); box-shadow: 0 10px 30px #0005; }
+nav.tabs button[aria-selected="true"] svg { color: #5fc3ff; }
+nav.tabs button:active { background: var(--card-hover); }
+
+main { min-height: 0; overflow-y: auto; padding: 0 4px 48px; -webkit-overflow-scrolling: touch; }
+.panel[hidden] { display: none; }
+
+/* ---------- cards ---------- */
+
+.card {
+  background: var(--card); border-radius: var(--radius); padding: 24px 26px;
+  margin-bottom: 22px; box-shadow: 0 10px 30px #0005;
+}
+.card-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 6px; }
+.card-head h2 { margin: 0; font-size: 25px; font-weight: 650; }
+.card-head .grow { flex: 1; }
+.card-head .ic { width: 40px; height: 40px; color: #5fc3ff; }
+.card-head .ic svg { width: 100%; height: 100%; }
+.card .lead, .dialog .lead { color: var(--muted); margin: 6px 0 16px; }
+.card-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 18px; }
+.card-foot .note { flex: 1; min-width: 220px; }
+.note { color: var(--muted); font-size: 16px; }
+.warn-text { color: var(--warn); }
+.bad-text { color: var(--danger); }
+.ok-text { color: var(--accent); }
+
+/* ---------- buttons ---------- */
+
+.btn {
+  min-height: 62px; padding: 0 24px; border-radius: 31px;
+  background: #3a4357; color: var(--fg); font-size: 18px; font-weight: 550;
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  text-decoration: none; white-space: nowrap;
+}
+.btn svg { width: 22px; height: 22px; }
+.btn.primary { background: var(--accent); color: #fff; }
+.btn.danger { background: #6b2b26; color: #ffdcd7; }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn:active:not(:disabled) { filter: brightness(1.18); }
+
+.spin {
+  width: 20px; height: 20px; flex: none;
+  border: 3px solid #ffffff33; border-top-color: #fff; border-radius: 50%;
+  animation: mx-spin 1s linear infinite;
+}
+.spin.big { width: 54px; height: 54px; border-width: 5px; border-top-color: var(--accent); margin: 0 auto 18px; }
+
+/* status dot + text, like the launcher's tile badges */
+.state { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; color: var(--muted); }
+.state::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #5b6476; }
+.state.ok::before { background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+.state.warn::before { background: var(--warn); }
+.state.off::before { background: var(--danger); }
+
+/* ---------- Bluetooth ---------- */
+
+.devices { margin-top: 8px; }
+.device { display: flex; align-items: center; gap: 18px; padding: 16px 0; border-top: 1px solid #ffffff12; }
+.device:first-child { border-top: 0; }
+.device .ic {
+  width: 54px; height: 54px; flex: none; border-radius: 15px;
+  background: #ffffff0d; display: grid; place-items: center; color: var(--muted);
+}
+.device.connected .ic { color: var(--accent); background: #3aa56a1f; }
+.device .ic svg { width: 28px; height: 28px; }
+.device .meta { flex: 1; min-width: 0; }
+.device .name { font-size: 21px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.device .sub { color: var(--muted); font-size: 16px; margin-top: 2px; }
+.device .acts { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.hint-box {
+  margin: 4px 0 14px; padding: 14px 18px; border-radius: 14px;
+  background: #5fc3ff14; color: #bfe6ff; font-size: 17px;
+}
+
+/* single-choice list (sound outputs) */
+.choices { display: flex; flex-direction: column; gap: 10px; }
+.choice {
+  display: flex; align-items: center; gap: 16px; width: 100%;
+  min-height: 68px; padding: 0 20px; border-radius: 14px;
+  background: #ffffff08; color: var(--fg); font-size: 19px; text-align: left;
+}
+.choice .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choice .dot { width: 24px; height: 24px; flex: none; border-radius: 50%; border: 2px solid var(--muted); }
+.choice[aria-pressed="true"] { background: #3aa56a1f; box-shadow: inset 0 0 0 2px var(--accent); }
+.choice[aria-pressed="true"] .dot { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 0 42%, transparent 46%); }
+.tag { font-size: 14px; color: var(--muted); padding: 4px 10px; border-radius: 10px; background: #ffffff10; }
+
+/* ---------- Desktop ---------- */
+
+.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; margin-top: 8px; }
+.option {
+  display: flex; flex-direction: column; gap: 10px; padding: 22px; border-radius: 16px;
+  background: #ffffff08; box-shadow: inset 0 0 0 2px transparent;
+}
+.option.active { background: #3aa56a17; box-shadow: inset 0 0 0 2px var(--accent); }
+.option.unavailable { opacity: .6; }
+.option .ic { width: 44px; height: 44px; color: #5fc3ff; }
+.option .ic svg { width: 100%; height: 100%; }
+.option h3 { margin: 0; font-size: 22px; }
+.option p { margin: 0 0 6px; color: var(--muted); flex: 1; }
+.option .btn, .option .state { align-self: flex-start; }
+.chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.chip { font-size: 15px; color: var(--muted); padding: 7px 14px; border-radius: 14px; background: #ffffff0a; }
+.chip.ok { color: #9be3b9; }
+.chip.bad { color: #ffaaa0; }
+
+/* ---------- CarPlay & HDMI forms ---------- */
+
+.field {
+  display: grid; grid-template-columns: 230px 1fr; gap: 6px 22px; align-items: center;
+  padding: 14px 0; border-top: 1px solid #ffffff10;
+}
+.field > label { font-size: 18px; }
+.field .hint { grid-column: 2; color: var(--muted); font-size: 15px; }
+.seg { display: flex; flex-wrap: wrap; gap: 8px; }
+.seg button {
+  min-height: 56px; padding: 0 18px; border-radius: 28px;
+  background: #ffffff0d; color: var(--fg); font-size: 17px; font-variant-numeric: tabular-nums;
+}
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+input[type="text"], input[type="password"], select {
+  font: inherit; font-size: 20px; color: var(--fg);
+  background: var(--bg-deep); border: 2px solid #3a4357; border-radius: 14px;
+  min-height: 60px; padding: 0 18px; width: 100%; max-width: 440px;
+  -webkit-user-select: text; user-select: text;
+}
+input:focus, select:focus { outline: none; border-color: var(--accent); }
+
+/* ---------- System ---------- */
+
+.kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; margin-top: 10px; }
+.kv-item { background: #ffffff08; border-radius: 14px; padding: 14px 18px; min-width: 0; }
+.kv-item .k { color: var(--muted); font-size: 15px; }
+.kv-item .v { font-size: 21px; font-weight: 600; margin-top: 4px; overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+
+/* ---------- overlays ---------- */
+
+.overlay {
+  position: fixed; inset: 0; z-index: 10; padding: 24px;
+  display: grid; place-items: center;
+  background: #0b0e15e8; backdrop-filter: blur(6px);
+}
+.overlay[hidden] { display: none; }
+.dialog {
+  width: min(600px, 100%); background: var(--card); border-radius: 22px;
+  padding: 32px; box-shadow: 0 30px 80px #000a;
+}
+.dialog h2 { margin: 0; font-size: 27px; }
+.dialog.center { text-align: center; }
+.dialog .dialog-ic { width: 56px; height: 56px; color: #5fc3ff; margin-bottom: 14px; }
+.dialog .dialog-ic svg { width: 100%; height: 100%; }
+.dialog input[type="password"] { max-width: none; margin: 4px 0 6px; }
+.dialog .error { color: #ffaaa0; margin: 10px 0 0; }
+.dialog .error[hidden] { display: none; }
+.row { display: flex; gap: 12px; align-items: center; }
+.row.end { justify-content: flex-end; margin-top: 22px; flex-wrap: wrap; }
+
+.toast {
+  position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); z-index: 20;
+  max-width: min(90vw, 780px); padding: 16px 24px; border-radius: 16px;
+  background: #05070be8; box-shadow: 0 16px 40px #000a; font-size: 18px;
+  border-left: 6px solid var(--accent);
+}
+.toast.error { border-left-color: var(--danger); }
+.toast[hidden] { display: none; }
+
+/* ---------- narrow screens (phone on the hotspot, split car screen) ---------- */
+
+@media (max-width: 880px) {
+  header.top { padding: 16px 16px 10px; gap: 12px; }
+  header.top h1 { font-size: 24px; }
+  header.top img, header.top .clock { display: none; }
+  .layout { grid-template-columns: 1fr; grid-template-rows: auto 1fr; gap: 12px; padding: 0 16px; }
+  nav.tabs { flex-direction: row; overflow-x: auto; gap: 8px; }
+  nav.tabs button { min-height: 58px; padding: 0 16px; font-size: 17px; white-space: nowrap; }
+  nav.tabs button svg { width: 22px; height: 22px; }
+  .card { padding: 18px; }
+  .field { grid-template-columns: 1fr; }
+  .field .hint { grid-column: 1; }
+  .device { flex-wrap: wrap; }
+  .device .acts { width: 100%; justify-content: flex-start; }
+}

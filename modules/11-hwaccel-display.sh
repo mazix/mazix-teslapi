@@ -43,9 +43,9 @@ if [[ ! -f /etc/tesla-display/active ]]; then
     echo "kasmvnc" | sudo tee /etc/tesla-display/active >/dev/null
 fi
 
-log "Granting pi NOPASSWD sudo for tesla-display only (Settings GUI needs it)"
+log "Granting pi NOPASSWD sudo for tesla-display only (the Settings page switches backends with it)"
 sudo tee /etc/sudoers.d/tesla-display >/dev/null <<'EOF'
-# Allow the tesla-display GUI to switch backends without prompting.
+# Lets the Settings page (mazix-settings, module 15) switch backends without prompting.
 # Scope is locked to this single command; no other sudo privileges.
 pi ALL=(ALL) NOPASSWD: /usr/local/bin/tesla-display
 EOF

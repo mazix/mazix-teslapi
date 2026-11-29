@@ -3,14 +3,20 @@
 # and re-run `./install.sh 15-gateway` rather than editing this file.
 #
 #   :443 ──nft──► :8442 (this server, Let's Encrypt cert)
-#     /                 → 302 /mx/  (home launcher)
-#     /mx/…             → launcher + media pages (static)
-#     /mx/svc/hdmi/…    → mazix-hdmi-stream     127.0.0.1:8091 (WebSocket)
-#     /mx/svc/carplay/… → mazix-carplay-bridge  127.0.0.1:8092 (WebSocket)
-#     everything else   → active remote desktop (KasmVNC :8443 / noVNC :8444)
+#     /                  → 302 /mx/  (home launcher)
+#     /mx/…              → launcher, media pages, Settings page (static)
+#     /mx/svc/hdmi/…     → mazix-hdmi-stream     127.0.0.1:8091 (WebSocket)
+#     /mx/svc/carplay/…  → mazix-carplay-bridge  127.0.0.1:8092 (WebSocket)
+#     /mx/svc/settings/… → mazix-settings        127.0.0.1:8093
+#     everything else    → active remote desktop (KasmVNC :8443 / noVNC :8444)
 #
-# The desktop upstream lives in conf.d/mazix-desktop-upstream.conf and is
-# rewritten by mazix-443 whenever tesla-display switches backends.
+#   127.0.0.1:8440 — the same /mx/ apps for the Pi's own screen (desktop
+#   "maziX Settings" shortcut). Plain HTTP is fine there: browsers treat
+#   loopback as a secure context, and nothing leaves the Pi.
+#
+# The /mx/ locations live in snippets/mazix-app.conf; the desktop upstream in
+# conf.d/mazix-desktop-upstream.conf, rewritten by mazix-443 whenever
+# tesla-display switches backends.
 
 map $http_upgrade $mazix_connection_upgrade {
     default upgrade;
@@ -35,41 +41,22 @@ server {
         include /etc/nginx/snippets/mazix-desktop-proxy.conf;
     }
 
-    location = /mx {
-        return 301 /mx/;
-    }
-
-    # Launcher, media pages, icons. no-cache = revalidate on every load
-    # (ETag → cheap 304), so updates show up in the car without clearing
-    # the browser cache.
-    location /mx/ {
-        alias ${WEB_ROOT}/;
-        index index.html;
-        add_header Cache-Control "no-cache" always;
-    }
-
-    # Tile registry: every module drops a JSON file here; the launcher
-    # reads this listing, so new apps appear without editing the launcher.
-    location = /mx/tiles/ {
-        alias ${WEB_ROOT}/tiles/;
-        autoindex on;
-        autoindex_format json;
-        add_header Cache-Control "no-cache" always;
-    }
-
-    location /mx/svc/hdmi/ {
-        proxy_pass http://127.0.0.1:8091/;
-        include /etc/nginx/snippets/mazix-ws-proxy.conf;
-    }
-
-    location /mx/svc/carplay/ {
-        proxy_pass http://127.0.0.1:8092/;
-        include /etc/nginx/snippets/mazix-ws-proxy.conf;
-    }
+    include /etc/nginx/snippets/mazix-app.conf;
 
     # Everything else belongs to the remote desktop (assets, /websockify,
     # KasmVNC's own /api/…, downloads, …).
     location / {
         include /etc/nginx/snippets/mazix-desktop-proxy.conf;
     }
+}
+
+server {
+    listen 127.0.0.1:8440;
+    server_name localhost 127.0.0.1;
+
+    location = / {
+        return 302 /mx/;
+    }
+
+    include /etc/nginx/snippets/mazix-app.conf;
 }

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings · maziX TeslaPI</title>
+  <link rel="icon" href="/mx/icons/settings.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/mx/common/mx.css">
+  <link rel="stylesheet" href="/mx/settings/settings.css">
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <a class="mx-btn" href="/mx/">◀ <span data-t="home"></span></a>
+      <img src="/mx/icons/settings.svg" alt="">
+      <h1 data-t="title"></h1>
+      <span class="spacer"></span>
+      <span class="clock" id="clock"></span>
+    </header>
+    <div class="layout">
+      <nav class="tabs" id="tabs" role="tablist"></nav>
+      <main id="panels">
+        <section class="panel" data-panel="bluetooth" hidden></section>
+        <section class="panel" data-panel="display" hidden></section>
+        <section class="panel" data-panel="media" hidden></section>
+        <section class="panel" data-panel="system" hidden></section>
+      </main>
+    </div>
+  </div>
+
+  <div class="overlay" id="login" hidden>
+    <form class="dialog" id="login-form">
+      <div class="dialog-ic" id="login-ic"></div>
+      <h2 data-t="login_title"></h2>
+      <p class="lead" data-t="login_text"></p>
+      <!-- username field only so the car's password manager can remember it -->
+      <input type="text" name="username" autocomplete="username" value="maziX TeslaPI" hidden>
+      <input type="password" id="password" name="password" autocomplete="current-password" required>
+      <p class="error" id="login-error" hidden></p>
+      <div class="row end">
+        <a class="btn" href="/mx/" data-t="home"></a>
+        <button class="btn primary" type="submit" id="login-submit" data-t="unlock"></button>
+      </div>
+    </form>
+  </div>
+
+  <div class="overlay" id="modal" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <h2 id="modal-title"></h2>
+      <p class="lead" id="modal-text"></p>
+      <div class="row end">
+        <button class="btn" id="modal-cancel" type="button"></button>
+        <button class="btn primary" id="modal-ok" type="button"></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="curtain" hidden>
+    <div class="dialog center">
+      <div class="spin big" id="curtain-spin"></div>
+      <h2 id="curtain-text"></h2>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+  <script type="module" src="/mx/settings/settings.js"></script>
+</body>
+</html>

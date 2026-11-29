@@ -126,6 +126,10 @@ nginx on `:8442` sits behind the `:443` redirect. Paths:
 | `/mx/tiles/` | JSON listing of the tile registry |
 | `/mx/svc/hdmi/` | `mazix-hdmi-stream` on `127.0.0.1:8091` |
 | `/mx/svc/carplay/` | `mazix-carplay-bridge` on `127.0.0.1:8092` |
+| `/mx/svc/settings/` | `mazix-settings` on `127.0.0.1:8093` (Settings page) |
+
+The same `/mx/…` paths are also served on `http://127.0.0.1:8440/` for the
+Pi's own screen (loopback only, no TLS needed there).
 
 **Add your own tile**: drop a JSON file into
 `/usr/local/share/mazix/www/tiles/` — it shows up on the next launcher load:
@@ -150,9 +154,22 @@ Optional `"status": "<url>"` makes the launcher poll that URL for
 switch back. If nginx ever fails its config test or isn't running,
 `mazix-443` falls back to the direct redirect on its own.
 
+## Settings page (module 15)
+
+| Var | Default | Notes |
+|-----|---------|-------|
+| `SETTINGS_AUTH` | `kasm` | `kasm` = unlock with the desktop (KasmVNC) password from `~/.kasmpasswd`. `off` = no lock (anyone on the hotspot can change settings). |
+| `SETTINGS_SESSION_DAYS` | `30` | How long a browser stays unlocked. Changing the KasmVNC password ends all sessions early. |
+
+Re-run `./install.sh 15-gateway` after changing them. The HDMI and CarPlay
+options below can also be changed on the page (*Settings → CarPlay &
+HDMI*); it writes the service's env file **and** `config.env`, keeping your
+comments, so the two never drift apart.
+
 ## HDMI direct stream (module 16)
 
-Set in `config.env`, then re-run `./install.sh 16-hdmi-stream` (or edit
+Set in `config.env` (or on the Settings page), then re-run
+`./install.sh 16-hdmi-stream` (or edit
 `~/.config/mazix/hdmi-stream.env` and `systemctl --user restart
 mazix-hdmi-stream`):
 
@@ -170,7 +187,8 @@ used — just not at the same moment.
 
 ## CarPlay bridge (module 17)
 
-Set in `config.env`, then re-run `./install.sh 17-carplay-bridge` (or edit
+Set in `config.env` (or on the Settings page), then re-run
+`./install.sh 17-carplay-bridge` (or edit
 `~/.config/mazix/carplay-bridge.env` and `systemctl --user restart
 mazix-carplay-bridge`):
 

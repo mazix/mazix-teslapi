@@ -29,7 +29,6 @@ MODULES=(
   "11-hwaccel-display"
   "12-hdmi-capture"
   "13-carplay"
-  "14-settings-gui"
   "15-gateway"
   "16-hdmi-stream"
   "17-carplay-bridge"

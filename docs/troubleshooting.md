@@ -109,16 +109,19 @@ After that, `pactl list cards | grep "Active Profile"` should report
 `a2dp-sink`, the sink format becomes `s16le 2ch 48000Hz`, and Pi audio
 plays through the car speakers.
 
-The `Pi BT Audio` GUI installed by module 10 wraps all three steps
-(Pair → Trust → Connect → Set as Audio Out) as buttons on the desktop
-icon — easier than the CLI once you've used it once.
+The launcher's **Settings → Bluetooth & sound** does the same from the car:
+**Pair & connect** pairs, trusts and connects in one go (on an already
+paired device, **Connect** trusts it first), and **Play sound here** on the
+car's row makes it the sound output.
 
 ### Tesla says "connection failed" when pairing
 
 Usually one of:
 
 1. **Pi's Discoverable window expired** — only 180 seconds by default.
-   Re-arm with `bluetoothctl discoverable on`.
+   Re-arm with **Settings → Make visible** (or `bluetoothctl discoverable
+   on`). Whatever pairs while the page shows *Visible* is trusted
+   automatically.
 2. **Stale cache on Tesla** — if the Pi was previously paired under a
    different class (e.g. you migrated from `0x5A020C` to `0x240404`),
    Tesla still has the old link key and rejects the fresh pair. Forget
@@ -128,11 +131,14 @@ Usually one of:
    show "Agent registered" and "Default agent requested". Restart
    `bt-agent.service` if missing.
 
-### "BT button doesn't open the app — pcmanfm asks Execute / Run in Terminal"
+### "Desktop icon doesn't open — pcmanfm asks Execute / Run in Terminal"
 
-Module 10 sets `quick_exec=1` in `~/.config/libfm/libfm.conf` and marks the
-`.desktop` file trusted. If a future libfm update resets the file, repeat the
-sed in module 10.
+Module 15 marks the *maziX Settings* `.desktop` file trusted (`gio set …
+metadata::trusted true`); pcmanfm still asks unless *Edit → Preferences →
+General → Don't ask options on launch executable file* is ticked
+(`quick_exec=1` in `~/.config/libfm/libfm.conf`). The icon only opens
+`http://127.0.0.1:8440/mx/settings/` in the browser — you can type that in
+yourself.
 
 ## Network / hotspot detection
 
@@ -386,6 +392,39 @@ WebCodecs can still use the CarPlay kiosk through the Desktop tile.
   closes; if a kiosk crashed, `systemctl --user start mazix-carplay-bridge`.
 - Permissions: the user must be in `plugdev` (module 17 adds it; reboot
   once so the user services pick the group up).
+
+### Settings page won't unlock
+
+- The password is the **desktop (KasmVNC) password** — the one the Desktop
+  tile asks for, stored in `~/.kasmpasswd`. Set or change it with
+  `kasmvncpasswd -u pi -wo` (changing it signs the car out of Settings).
+  View-only KasmVNC users (`-r`) can't unlock Settings.
+- "Too many attempts": five wrong passwords lock that device out for five
+  minutes. Other devices on the hotspot aren't affected.
+- "The settings service is not running": `systemctl --user status
+  mazix-settings`, `journalctl --user -u mazix-settings -n 50`.
+- Don't want a lock at all: `SETTINGS_AUTH="off"` in `config.env`, re-run
+  module 15. Anyone on the hotspot can then change settings.
+
+### Settings: Bluetooth "not available", or the list stays empty
+
+The service runs `bluetoothctl` as your user without a desktop session.
+Check `bluetoothctl show` over SSH as that user. If it can't reach
+bluetoothd, the user must be in the `bluetooth` group — module 15 adds it;
+reboot once so the user services get the group.
+
+### Settings: "Restart Pi" / "Power off" says not allowed
+
+Those buttons use `/etc/sudoers.d/mazix-settings` (exactly `systemctl
+reboot` and `systemctl poweroff`). Re-run `./install.sh 15-gateway`; check
+with `sudo -l -U pi`.
+
+### Settings: desktop switch fails with "sudo refused tesla-display"
+
+The switch runs `sudo -n /usr/local/bin/tesla-display`, allowed by
+`/etc/sudoers.d/tesla-display` from module 11. That file is written for the
+user `pi`; with another user name, edit the user in it (`sudo visudo -f
+/etc/sudoers.d/tesla-display`).
 
 ### Page changes don't show up in the car
 

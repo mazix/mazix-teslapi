@@ -41,8 +41,10 @@ remote desktop.
   opens A2DP automatically on connect. Phone-class advertisement looks
   intuitive but Tesla then refuses A2DP — see
   [docs/troubleshooting.md](docs/troubleshooting.md).
-- **maziX TeslaPI Settings** (Tk) on the Pi desktop: Bluetooth pairing and
-  audio routing, display-backend switching — no terminal needed.
+- **Settings in the launcher** (module 15) — Bluetooth pairing and sound
+  output, desktop backend, CarPlay / HDMI options, temperature and
+  under-voltage, restart / power off. From the car's screen, unlocked with
+  the desktop (KasmVNC) password; English and Turkish.
 - Headless boot — `loginctl enable-linger` + systemd user services, everything
   comes up automatically.
 
@@ -71,16 +73,16 @@ remote desktop.
                                      │  │ nginx :8442      │  │
                                      │  │ + LE cert (CF)   │  │
                                      │  │ / → launcher     │  │
-                                     │  └─┬──────┬──────┬──┘  │
-                                     │    ▼      ▼      ▼     │
-                                     │ KasmVNC   HDMI  CarPlay│
-                                     │ :8443     :8091 :8092  │
-                                     │ desktop   stick dongle │
+                                     │  └┬────┬─────┬────┬─┘  │
+                                     │   ▼    ▼     ▼    ▼    │
+                                     │ Kasm  HDMI  Car-  Set- │
+                                     │ VNC   stick Play  tings│
+                                     │ :8443 :8091 :8092 :8093│
                                      │                        │
                                      │  ┌──────────────────┐  │  A2DP
                                      │  │ PipeWire/BlueZ   ├──┼─────────► Tesla
                                      │  │ Class=0x240404   │  │
-                                     │  │ + bt-agent + GUI │  │
+                                     │  │ + bt-agent       │  │
                                      │  └──────────────────┘  │
                                      └────────────────────────┘
 ```
@@ -150,17 +152,16 @@ To run a single step:
 | 02 | `02-iphone-tether.sh` | Loads `ipheth`, makes it persistent |
 | 03 | `03-wifi-hotspot.sh` | NetworkManager AP `pi-hotspot` (shared NAT+DHCP) |
 | 04 | `04-routing-bypass.sh` | Route metrics + TTL/HopLimit=65 on the tether interface |
-| 05 | `05-port-redirect.sh` | nftables 443 → 8443 |
+| 05 | `05-port-redirect.sh` | `mazix-443`: nftables :443 → the gateway (`:8442`), or straight to the desktop backend without it |
 | 06 | `06-kasmvnc.sh` | Installs KasmVNC, xstartup (LXDE-pi `rpd-x`), user systemd service |
 | 07 | `07-letsencrypt.sh` | acme.sh + Cloudflare DNS-01 issues your cert |
 | 08 | `08-dns-hijack.sh` | NM hotspot dnsmasq resolves your domain to the Pi |
 | 09 | `09-bluetooth-audio.sh` | BT class = Headphones (so Tesla opens A2DP), persistent pairing agent, BlueZ + PipeWire |
 | 10 | `10-desktop-tweaks.sh` | *Optional, run by name.* Desktop tweaks that used to be live-only: MATE polkit popup suppression, on-screen keyboard toggle + Turkish layout (once captured with `tools/capture-live-tweaks.sh`) |
-| 11 | `11-hwaccel-display.sh` | *Optional* second backend (`x11vnc + noVNC` on `:0`, V3D-accelerated) + `tesla-display` switcher CLI + Tk GUI (`Display Backend` desktop icon) |
+| 11 | `11-hwaccel-display.sh` | *Optional* second backend (`x11vnc + noVNC` on `:0`, V3D-accelerated) + `tesla-display` switcher CLI (what *Settings → Desktop* uses) |
 | 12 | `12-hdmi-capture.sh` | One-tap fullscreen viewer for a USB HDMI capture stick (tested with **MS2109 / MS2130** UVC sticks, e.g. *Apera GA06* + Xiaomi TV Stick / Apple TV / console). Auto-routes dongle audio via PipeWire loopback to the default sink. |
 | 13 | `13-carplay.sh` | CarPlay / Android Auto kiosk *on the Pi's desktop* via **Carlinkit CPC200-CCPA** (`1314:1521`). Clones + builds `node-CarPlay`'s React `carplay-web-app`, serves it on `localhost:5005`, Chromium kiosk talks WebUSB to the dongle. Audio is an open issue here; module 17 reads the dongle's PCM directly and should sidestep it. |
-| 14 | `14-settings-gui.sh` | **maziX TeslaPI Settings** — one tabbed Tk window for Bluetooth pairing/audio routing and display-backend switching |
-| 15 | `15-gateway.sh` | nginx web gateway on `:8442` + **home launcher**. `:443` → launcher, media services and (everything else) the active desktop. Tile registry in `/usr/local/share/mazix/www/tiles/`. Falls back to the direct desktop redirect if nginx is unhealthy. |
+| 15 | `15-gateway.sh` | nginx web gateway on `:8442` + **home launcher** + **Settings page** (`mazix-settings`: Bluetooth & sound, desktop backend, CarPlay/HDMI options, system; unlocked with the desktop password). `:443` → launcher, media services and (everything else) the active desktop. Tile registry in `/usr/local/share/mazix/www/tiles/`. Falls back to the direct desktop redirect if nginx is unhealthy. Replaces the Tk Settings window of the former module 14. |
 | 16 | `16-hdmi-stream.sh` | **HDMI → car, no VNC**: the capture stick's JPEG frames passed through (`ffmpeg -c:v copy`) over a WebSocket and drawn on a canvas. Audio via Bluetooth (default) or in-page. |
 | 17 | `17-carplay-bridge.sh` | **CarPlay / Android Auto → car, no re-encode**: `node-carplay`'s Node driver forwards the dongle's H.264; the car decodes it with WebCodecs, touches go back over the WebSocket. Audio from the dongle's PCM → Bluetooth (default) or in-page. |
 
@@ -168,7 +169,7 @@ Each module is idempotent — re-run as many times as you like.
 
 Module 11 is opt-in. After install both stacks are present but only
 KasmVNC serves `:443`; switch with `tesla-display switch hwaccel`
-(or the GUI) when you want V3D acceleration on `:0`. See
+(or launcher → Settings → Desktop) when you want V3D acceleration on `:0`. See
 [`docs/troubleshooting.md`](docs/troubleshooting.md) for when each
 backend wins.
 
@@ -176,12 +177,15 @@ backend wins.
 
 - Tesla / phone / laptop: connect to the Wi-Fi `HOTSPOT_SSID`.
 - Browser: visit `https://<DOMAIN>` → home launcher (CarPlay, HDMI,
-  Desktop). Without module 15 it opens the desktop directly, as before.
-- Audio: open **maziX TeslaPI Settings** on the Pi desktop (Desktop tile),
-  scan, pair Tesla / a Bluetooth speaker, then "Set as Audio Out".
-- Display backend: KasmVNC is default; switch to hwaccel with
-  `tesla-display switch hwaccel` (or the **Display Backend** icon on
-  the desktop). `tesla-display status` shows the current state.
+  Desktop, Settings). Without module 15 it opens the desktop directly, as before.
+- Audio: launcher → **Settings** (desktop password) → *Bluetooth & sound*:
+  **Scan** → **Pair & connect** — or **Make visible** and add the Pi from the
+  car's Bluetooth menu — then **Play sound here** on the car's row.
+- Display backend: KasmVNC is default; switch in *Settings → Desktop* or
+  with `tesla-display switch hwaccel`. `tesla-display status` shows the
+  current state.
+- CarPlay / HDMI resolution, frame rate, sound: *Settings → CarPlay & HDMI*
+  (or `config.env` + re-run the module — the page keeps both in sync).
 
 ## Customization
 

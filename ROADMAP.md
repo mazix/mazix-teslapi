@@ -18,7 +18,7 @@ into a full mobile entertainment + diagnostics hub.
 - Bluetooth A2DP source advertised as Audio/Video Headphones
   (class `0x240404`) — what Tesla actually opens A2DP for, not phone
   class.
-- Tk GUI for Bluetooth pairing.
+- Tk GUI for Bluetooth pairing (replaced by the Settings page in v0.5).
 - Headless boot via systemd user services + linger.
 - Modular, idempotent installer.
 
@@ -31,7 +31,7 @@ into a full mobile entertainment + diagnostics hub.
   caller's cgroup).
 - Unified **maziX TeslaPI Settings** Tk GUI — Bluetooth, Display, and
   About in one tabbed window (replaces the two older standalone
-  launchers).
+  launchers; itself replaced by the launcher's Settings page in v0.5).
 
 **Media (v0.3)**
 
@@ -64,7 +64,14 @@ into a full mobile entertainment + diagnostics hub.
   — dongle H.264 decoded by the car with WebCodecs, touch back over
   WebSocket, audio from the dongle's PCM.
 
-## 🔜 Next up — field test v0.4, then v1.0
+**Settings in the launcher (v0.5)**
+
+- ⚙️ **Settings tile** ([`services/settings`](services/settings)) —
+  Bluetooth pairing + sound output, desktop backend, CarPlay/HDMI options,
+  temperature / under-voltage, restart / power off, from the car; unlocked
+  with the desktop password. Replaces the Tk window (module 14 removed).
+
+## 🔜 Next up — field test v0.4 / v0.5, then v1.0
 
 1. **On the car:** CarPlay bridge latency/audio, HDMI frame rate on the
    2.4 GHz hotspot, MCU2 (Atom) vs MCU3 (Ryzen) decode headroom.
@@ -72,7 +79,8 @@ into a full mobile entertainment + diagnostics hub.
 3. **Optional H.264 path for HDMI** (software x264 at 720p) for weak links,
    decoded by the same WebCodecs code as CarPlay.
 4. **On-Pi screen** opens the same launcher (Chromium kiosk at
-   `https://<DOMAIN>/mx/`) instead of the LXDE desktop.
+   `http://127.0.0.1:8440/mx/`, already served for the *maziX Settings*
+   desktop icon) instead of the LXDE desktop.
 
 Older open item, now only relevant to the on-Pi kiosk (module 13):
 
@@ -95,8 +103,7 @@ home grid** that auto-launches on boot, hides the desktop, and lives
 in front of everything else. Big touch tiles ("HDMI", "CarPlay",
 "Settings", "Web", "Music", "Map", …); tap a tile, the relevant
 fullscreen sub-app opens; an always-on-top **Home** overlay button
-brings the grid back. The maziX TeslaPI Settings window becomes one
-of the tiles.
+brings the grid back. (Settings already is one of the web tiles, v0.5.)
 
 **Plan:**
 
@@ -108,8 +115,8 @@ of the tiles.
   `Exec`. Module installers drop their own tile. New apps integrate
   without editing the launcher.
 - Built-in tiles bind to existing launchers we already have: HDMI
-  Capture (module 12), CarPlay/AA (module 13), maziX TeslaPI Settings
-  (module 14).
+  Capture (module 12), CarPlay/AA (module 13), Settings (the web page,
+  module 15).
 - `Home` overlay button (same transparent X overlay pattern used by
   HDMI/CarPlay) maps to "close current app, return to grid".
 - DPMS-off autostart from module 11 already keeps the screen alive.

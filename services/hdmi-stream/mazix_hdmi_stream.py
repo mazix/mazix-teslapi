@@ -605,7 +605,9 @@ def main():
     cfg = Config()
     log.info("listening on %s:%d (requested %dx%d@%d, audio=%s)",
              cfg.bind, cfg.port, cfg.width, cfg.height, cfg.fps, cfg.audio)
-    web.run_app(Server(cfg).make_app(), host=cfg.bind, port=cfg.port, print=None)
+    # access_log=None: the launcher badge polls /status every 4 s — not worth
+    # a journal line each on an SD card.
+    web.run_app(Server(cfg).make_app(), host=cfg.bind, port=cfg.port, print=None, access_log=None)
 
 
 if __name__ == "__main__":

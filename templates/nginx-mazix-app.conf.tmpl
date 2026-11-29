@@ -1,0 +1,50 @@
+# maziX TeslaPI — launcher, media pages and local services (module 15).
+# Rendered to /etc/nginx/snippets/mazix-app.conf and included by both
+# servers of the gateway (the car's TLS one and the Pi's own loopback one).
+
+location = /mx {
+    return 301 /mx/;
+}
+
+# Launcher, media pages, Settings page, icons. no-cache = revalidate on
+# every load (ETag → cheap 304), so updates show up in the car without
+# clearing the browser cache.
+location /mx/ {
+    alias ${WEB_ROOT}/;
+    index index.html;
+    add_header Cache-Control "no-cache" always;
+}
+
+# Tile registry: every module drops a JSON file here; the launcher reads
+# this listing, so new apps appear without editing the launcher.
+location = /mx/tiles/ {
+    alias ${WEB_ROOT}/tiles/;
+    autoindex on;
+    autoindex_format json;
+    add_header Cache-Control "no-cache" always;
+}
+
+location /mx/svc/hdmi/ {
+    proxy_pass http://127.0.0.1:8091/;
+    include /etc/nginx/snippets/mazix-ws-proxy.conf;
+}
+
+location /mx/svc/carplay/ {
+    proxy_pass http://127.0.0.1:8092/;
+    include /etc/nginx/snippets/mazix-ws-proxy.conf;
+}
+
+# Settings backend (mazix-settings). It checks the desktop password itself,
+# so it needs the client's address (login rate limit), the scheme (Secure
+# cookie on https only) and this prefix (cookie path).
+location /mx/svc/settings/ {
+    proxy_pass http://127.0.0.1:8093/;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Prefix /mx/svc/settings/;
+    # Bluetooth pairing or a desktop switch can take most of a minute.
+    proxy_read_timeout 120s;
+    client_max_body_size 16k;
+}

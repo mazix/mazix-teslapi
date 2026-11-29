@@ -18,8 +18,8 @@ fi
 
 set -euo pipefail
 
-# DEBUG: log every invocation so we can see what's happening when the GUI
-# triggers a switch (especially the kasmvnc->hwaccel direction).
+# DEBUG: log every invocation so we can see what's happening when the
+# Settings page triggers a switch (especially the kasmvnc->hwaccel direction).
 LOG="/tmp/tesla-display.log"
 {
     echo "=================================================="
@@ -38,7 +38,7 @@ NFT_CONF="/etc/nftables.d/port-redirect.conf"
 PI_UID=1000
 
 # user_systemctl: dispatch a `systemctl --user` for pi regardless of whether
-# we're running as pi or as root (the GUI calls us via sudo). Linger keeps
+# we're running as pi or as root (the Settings page calls us via sudo). Linger keeps
 # pi's user manager alive even with no login session.
 user_systemctl() {
     if [ "$(id -u)" = "$PI_UID" ]; then
@@ -67,7 +67,7 @@ current_active() {
 
 write_nft() {
     local port="$1"
-    # We run as root via sudo from the GUI; inner `sudo X` re-enters sudo
+    # We run as root via sudo (Settings page); inner `sudo X` re-enters sudo
     # and Pi's sudoers can be TTY-strict in non-interactive paths. Call
     # the binaries directly instead — equally privileged, more reliable.
     mkdir -p "$(dirname "$NFT_CONF")"

@@ -86,13 +86,15 @@ EOF
 # client at the site root, noVNC (websockify --web) at /vnc.html.
 write_desktop_tile() {
   [[ -d "$WEB_ROOT/tiles" ]] || return 0
-  local href subtitle tmp
+  local href subtitle subtitle_tr tmp
   if [[ "$(backend)" == "hwaccel" ]]; then
     href="/vnc.html?autoconnect=1&resize=scale&reconnect=1"
     subtitle="noVNC · V3D accelerated :0"
+    subtitle_tr="noVNC · V3D hızlandırmalı :0"
   else
     href="/?desktop=1"
-    subtitle="KasmVNC · Pi desktop & settings"
+    subtitle="KasmVNC · the Pi's desktop"
+    subtitle_tr="KasmVNC · Pi masaüstü"
   fi
   tmp="$(mktemp)"
   cat > "$tmp" <<EOF
@@ -101,6 +103,7 @@ write_desktop_tile() {
   "title": "Desktop",
   "title_tr": "Masaüstü",
   "subtitle": "$subtitle",
+  "subtitle_tr": "$subtitle_tr",
   "href": "$href",
   "icon": "/mx/icons/desktop.svg",
   "order": 90

@@ -1,5 +1,5 @@
-/* maziX TeslaPI — shared styles for the launcher and media pages.
-   Palette matches the Tk "maziX TeslaPI Settings" window (module 14). */
+/* maziX TeslaPI — shared styles for the launcher, media pages and Settings.
+   Palette kept from the old Tk "maziX TeslaPI Settings" window. */
 :root {
   --bg: #1c2230;
   --bg-deep: #10141d;
