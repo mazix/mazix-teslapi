@@ -6,6 +6,63 @@ marked **live-only** were applied to the running Pi but not committed to
 the repo (yet) — they're either user-specific (Turkish keyboard layout)
 or out-of-scope tweaks (mate-polkit duplicate suppression).
 
+## 2026-11-29 — YouTube in the car's browser (v0.7)
+
+YouTube used to mean opening the Desktop tile and a browser inside KasmVNC
+(re-encoded, capped at the VNC video size). The new YouTube tile plays it
+the way CarPlay and HDMI already work: the Pi fetches YouTube's own H.264
+and the car decodes it.
+
+### Added
+- **`mazix-youtube`** (module 18, user service on `127.0.0.1:8094`,
+  gateway path `/mx/svc/youtube/`):
+  - search (`/search?q=`, a pasted YouTube link or id works too) and a
+    history of the last 40 videos with their position (`/history`,
+    `~/.local/state/mazix/youtube-history.json`) — reopening a video resumes
+    where it was left;
+  - yt-dlp in its own venv (`~/.local/lib/mazix/youtube/venv`) with Deno
+    for YouTube's JavaScript challenges; H.264 formats only, up to
+    `YOUTUBE_MAX_H` (720 by default); waits for the stream URLs'
+    `available_at` time (YouTube answers 403 before it);
+  - ffmpeg: video `-c:v copy` into MPEG-TS (the service reads each access
+    unit with its PTS/DTS), audio decoded to 48 kHz PCM; reconnects on
+    network errors, re-resolves and carries on if a URL expires;
+  - flow control from the page's clock: media goes out at most 1.5 s ahead
+    of what the car is playing, ffmpeg at most 30 s ahead (then its pipes
+    block and the download pauses).
+- **YouTube page** (`web/youtube/`): search, recently watched (with a
+  progress bar), results; full-screen player with play/pause, ±10 s and a
+  seek bar. The sound is the clock (Web Audio, unlocked by the tap that
+  starts the video); frames are decoded with WebCodecs just ahead of it and
+  painted on a canvas when their time comes, so seeking keeps lip-sync and
+  a network stall pauses picture and sound together. Every message carries
+  a generation number, so nothing from before a seek is ever shown.
+- **Signing in** (person button on the YouTube page): sign in to YouTube
+  once in the Pi's own Chromium (Desktop tile), close the tab, then *Link
+  account*. The service picks the Chromium profile that has a YouTube login
+  and checks it against the subscriptions feed. Cookies are never copied:
+  every yt-dlp call reads them from that profile as they are right now, so
+  the browser rotating them doesn't break the link
+  (`~/.config/mazix/youtube-account.json` only names the profile).
+  Signed in, the page gets chips for *Home*, *Subscriptions*, *Watch
+  later*, *Liked*, *History* and *On this Pi*, age-restricted videos play,
+  and played videos are marked watched on YouTube. Link/unlink are POSTs
+  that need an `X-Mazix` header (as on the Settings page). Known yt-dlp
+  errors (sign-in needed, bot check, age check, unavailable) are shown as
+  plain English / Turkish messages.
+- **`mazix-youtube-update.timer`**: upgrades yt-dlp + Deno every 6 hours and
+  restarts the service only when it runs an older yt-dlp and nothing plays.
+- Launcher tile *YouTube* (order 30, badge: Ready / Playing · title).
+- Tests: `services/youtube/test_mazix_youtube.py` (TS demuxer, wire format,
+  and an end-to-end play / seek / stop over the WebSocket with a local
+  fragmented MP4, `YOUTUBE_FAKE_MEDIA`).
+
+### Upgrading an existing Pi
+```bash
+git pull
+./install.sh 15-gateway 18-youtube    # 15 adds the /mx/svc/youtube/ route
+```
+
 ## 2026-11-29 — Launcher: white Model Y hero, three.js glitch, flat logo (v0.6)
 
 The launcher's grid of big cards on a blue-grey gradient becomes a black,

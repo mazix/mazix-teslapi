@@ -32,6 +32,7 @@ MODULES=(
   "15-gateway"
   "16-hdmi-stream"
   "17-carplay-bridge"
+  "18-youtube"
 )
 
 # Opt-in modules: not part of a plain ./install.sh, run them by name.

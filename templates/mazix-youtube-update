@@ -1,0 +1,30 @@
+#!/bin/bash
+# maziX TeslaPI — keep yt-dlp current (module 18).
+#
+# YouTube changes its player often and old yt-dlp versions stop working, so
+# the mazix-youtube venv is upgraded every 6 hours (mazix-youtube-update.timer).
+# The service is restarted only when it runs an older yt-dlp than the one
+# installed AND nothing is playing; otherwise the next run tries again.
+set -u
+VENV="$HOME/.local/lib/mazix/youtube/venv"
+PORT="${YOUTUBE_PORT:-8094}"
+
+"$VENV/bin/pip" install -q --disable-pip-version-check -U "yt-dlp[default]" deno \
+  || echo "pip upgrade failed (offline?) — keeping the current version"
+
+installed="$("$VENV/bin/python" -c 'import yt_dlp.version as v; print(v.__version__)' 2>/dev/null)"
+status="$(curl -fsS "http://127.0.0.1:$PORT/status" 2>/dev/null || true)"
+running="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("ytdlp") or "")' <<<"$status" 2>/dev/null)"
+state="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("state") or "")' <<<"$status" 2>/dev/null)"
+
+if [[ -z "$installed" || "$installed" == "$running" ]]; then
+  echo "yt-dlp ${installed:-?} is current"
+  exit 0
+fi
+case "$state" in
+  playing|buffering|paused|resolving)
+    echo "yt-dlp $running → $installed installed; restart deferred (state: $state)" ;;
+  *)
+    echo "yt-dlp $running → $installed: restarting mazix-youtube"
+    systemctl --user restart mazix-youtube.service ;;
+esac

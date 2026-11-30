@@ -23,7 +23,7 @@ remote desktop.
 - **Home launcher** at `https://your.domain` — a black, Tesla-style home
   screen: a white Model Y that glitches now and then (three.js, served by the
   Pi — no internet needed) above a dock of touch tiles for CarPlay, HDMI, the
-  desktop and Settings. Served by a small nginx gateway (module 15) that
+  desktop, YouTube and Settings. Served by a small nginx gateway (module 15) that
   sits behind the 443 redirect (80→443 redirector for browsers that try
   HTTP first).
 - **CarPlay / Android Auto in the car's browser** (module 17) — the
@@ -32,6 +32,12 @@ remote desktop.
 - **HDMI sources in the car's browser** (module 16) — the capture stick's
   own JPEG frames are passed through as-is: native resolution, almost no
   Pi CPU.
+- **YouTube in the car's browser** (module 18) — search and watch without
+  the desktop: yt-dlp finds the video, YouTube's own H.264 goes to the car
+  untouched (WebCodecs on a canvas) with the sound as the clock, so seeking
+  keeps lip-sync. Remembers where you stopped; yt-dlp updates itself.
+  Optional sign-in through the Pi's own Chromium for subscriptions, watch
+  later, liked videos and history.
 - **KasmVNC** browser remote desktop (LXDE-pi) behind the launcher's
   Desktop tile, still switchable to the V3D-accelerated backend.
 - **Let's Encrypt** cert via Cloudflare DNS-01. A public DNS-only A record
@@ -166,6 +172,7 @@ To run a single step:
 | 15 | `15-gateway.sh` | nginx web gateway on `:8442` + **home launcher** + **Settings page** (`mazix-settings`: Bluetooth & sound, desktop backend, CarPlay/HDMI options, system; unlocked with the desktop password). `:443` → launcher, media services and (everything else) the active desktop. Tile registry in `/usr/local/share/mazix/www/tiles/`. Falls back to the direct desktop redirect if nginx is unhealthy. Replaces the Tk Settings window of the former module 14. |
 | 16 | `16-hdmi-stream.sh` | **HDMI → car, no VNC**: the capture stick's JPEG frames passed through (`ffmpeg -c:v copy`) over a WebSocket and drawn on a canvas. Audio via Bluetooth (default) or in-page. |
 | 17 | `17-carplay-bridge.sh` | **CarPlay / Android Auto → car, no re-encode**: `node-carplay`'s Node driver forwards the dongle's H.264; the car decodes it with WebCodecs, touches go back over the WebSocket. Audio from the dongle's PCM → Bluetooth (default) or in-page. |
+| 18 | `18-youtube.sh` | **YouTube → car, no VNC**: `mazix-youtube` searches with yt-dlp (own venv + Deno, updated every 6 h) and streams the video's H.264 untouched (`ffmpeg -c:v copy` → MPEG-TS with timestamps) plus PCM; the page decodes with WebCodecs and paints on the audio clock. Search, history/resume, ±10 s, seek bar; optional sign-in via the Pi's Chromium profile (cookies read live, never copied) for subscriptions / watch later / liked / history. Needs the `/mx/svc/youtube/` route from module 15. |
 
 Each module is idempotent — re-run as many times as you like.
 

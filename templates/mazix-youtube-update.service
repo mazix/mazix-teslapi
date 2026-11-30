@@ -1,0 +1,8 @@
+[Unit]
+Description=maziX TeslaPI — update yt-dlp for mazix-youtube
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-%h/.config/mazix/youtube.env
+ExecStart=%h/.local/lib/mazix/youtube/mazix-youtube-update

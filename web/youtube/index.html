@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <title>YouTube · maziX TeslaPI</title>
+  <link rel="icon" href="/mx/youtube/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/mx/common/mx.css">
+  <link rel="stylesheet" href="/mx/youtube/youtube.css">
+</head>
+<body>
+  <!-- Browse: search + recently watched / results -->
+  <section class="browse" id="browse">
+    <header class="yt-top">
+      <a class="mx-btn home" href="/mx/" id="home">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 4.6 8 12l7.4 7.4-1.6 1.6-9-9 9-9z"/></svg>
+        <span data-t="home"></span>
+      </a>
+      <form class="search" id="search-form" role="search" autocomplete="off">
+        <input id="q" type="search" enterkeyhint="search" spellcheck="false" autocapitalize="off">
+        <button class="go" type="submit" id="go">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a7 7 0 0 1 5.6 11.2l5.6 5.6-1.4 1.4-5.6-5.6A7 7 0 1 1 10 3zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>
+        </button>
+      </form>
+      <button class="mx-btn round acct" id="acct-btn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5z"/></svg>
+      </button>
+    </header>
+    <nav class="chips" id="chips" hidden></nav>
+    <h2 class="section-title" id="section-title"></h2>
+    <div class="msg" id="msg" hidden></div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <!-- Account: link the YouTube account signed in on the Pi's Chromium -->
+  <div class="sheet" id="acct-sheet" hidden>
+    <div class="sheet-box" role="dialog" aria-modal="true" aria-labelledby="acct-title">
+      <h2 id="acct-title"></h2>
+      <p class="acct-state" id="acct-state"></p>
+      <ol class="acct-steps" id="acct-steps"></ol>
+      <p class="acct-err" id="acct-err" hidden></p>
+      <div class="sheet-row">
+        <button class="btn" id="acct-close" type="button"></button>
+        <button class="btn primary" id="acct-action" type="button"></button>
+      </div>
+      <p class="acct-note" id="acct-note"></p>
+    </div>
+  </div>
+
+  <!-- Player: the video on a canvas, controls on top -->
+  <section class="player" id="player" hidden>
+    <div class="mx-stage" id="stage">
+      <canvas id="video"></canvas>
+      <div id="status"></div>
+      <div class="controls" id="controls">
+        <div class="ctl-top">
+          <button class="mx-btn round" id="back" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 4.6 8 12l7.4 7.4-1.6 1.6-9-9 9-9z"/></svg>
+          </button>
+          <div class="ctl-title">
+            <div class="t" id="title"></div>
+            <div class="c" id="channel"></div>
+          </div>
+          <button class="mx-btn round" id="fullscreen" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z"/></svg>
+          </button>
+        </div>
+        <div class="ctl-mid">
+          <button class="big skip" id="rew" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></svg>
+            <span>10</span>
+          </button>
+          <button class="big play" id="playpause" type="button">
+            <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+          </button>
+          <button class="big skip" id="fwd" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V1l5 5-5 5V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z"/></svg>
+            <span>10</span>
+          </button>
+        </div>
+        <div class="ctl-bottom">
+          <span class="time" id="cur">0:00</span>
+          <div class="seek" id="seek"><div class="track"><div class="fill" id="fill"></div><div class="knob" id="knob"></div></div></div>
+          <span class="time" id="dur">0:00</span>
+        </div>
+      </div>
+    </div>
+  </section>
+  <script type="module" src="/mx/youtube/youtube.js"></script>
+</body>
+</html>

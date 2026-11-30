@@ -78,7 +78,13 @@ into a full mobile entertainment + diagnostics hub.
   (rendered only during a burst), apps as a dock, vendored three.js r187 and
   Inter (no internet needed), new flat "blade X" logo.
 
-## 🔜 Next up — field test v0.4 – v0.6, then v1.0
+**YouTube (v0.7)**
+
+- ▶️ **YouTube straight to the car** ([`modules/18-youtube.sh`](modules/18-youtube.sh))
+  — yt-dlp search, YouTube's H.264 passed through to WebCodecs, audio clock,
+  history with resume, self-updating yt-dlp.
+
+## 🔜 Next up — field test v0.4 – v0.7, then v1.0
 
 1. **On the car:** CarPlay bridge latency/audio, HDMI frame rate on the
    2.4 GHz hotspot, MCU2 (Atom) vs MCU3 (Ryzen) decode headroom.
