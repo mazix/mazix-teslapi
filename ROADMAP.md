@@ -71,7 +71,14 @@ into a full mobile entertainment + diagnostics hub.
   temperature / under-voltage, restart / power off, from the car; unlocked
   with the desktop password. Replaces the Tk window (module 14 removed).
 
-## 🔜 Next up — field test v0.4 / v0.5, then v1.0
+**Launcher redesign (v0.6)**
+
+- 🖤 **Black home screen** ([`web/launcher`](web/launcher)) — white Model Y
+  hero on a dark studio floor with intermittent three.js glitch bursts
+  (rendered only during a burst), apps as a dock, vendored three.js r187 and
+  Inter (no internet needed), new flat "blade X" logo.
+
+## 🔜 Next up — field test v0.4 – v0.6, then v1.0
 
 1. **On the car:** CarPlay bridge latency/audio, HDMI frame rate on the
    2.4 GHz hotspot, MCU2 (Atom) vs MCU3 (Ryzen) decode headroom.

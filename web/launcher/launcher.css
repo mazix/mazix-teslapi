@@ -1,0 +1,422 @@
+/* maziX TeslaPI — home launcher. Builds on /mx/common/mx.css.
+ *
+ * Black page, the car photo as the centrepiece (hero.js may take it over
+ * with a WebGL canvas), a dock of app tiles standing on the photo's floor.
+ * Layout: header / hero (flexible) / dock / host line. The hero box runs
+ * --floor px down behind the dock, so the floor glow sits under the tiles.
+ * No backdrop-filter anywhere: it is expensive over a WebGL canvas on the
+ * car's GPU, and the tiles are opaque enough without it. */
+
+/* Inter (OFL), vendored in /mx/vendor/inter/: Latin + Latin Extended (ğ ş İ). */
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(/mx/vendor/inter/inter-latin-wght-normal.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(/mx/vendor/inter/inter-latin-ext-wght-normal.woff2) format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+  --ink: #f3f4f6;
+  --ink-2: #92959c;
+  --ink-3: #4a4c52;
+  --line: rgba(255, 255, 255, .085);
+  --line-strong: rgba(255, 255, 255, .2);
+  --tile-bg: rgba(15, 15, 17, .8);
+  --tile-bg-down: rgba(36, 36, 40, .92);
+  --glitch-cyan: #1fe0ff;
+
+  --gutter: clamp(16px, 2.1vw, 40px);
+  --top-pad: clamp(18px, 1.6vw, 32px);
+  --gap: clamp(10px, .75vw, 14px);
+  --logo-h: clamp(30px, 1.45vw + 16px, 46px);
+  --clock: clamp(34px, 2.2vw + 16px, 60px);
+  --tile-h: 100px;          /* at least --tap (64px), see mx.css */
+  --tile-min: 290px;        /* launcher.js fits as many columns as this allows */
+  --tile-max: 460px;
+  --icon: 52px;
+  --floor: clamp(40px, 9vh, 110px);
+  --hero-min: 140px;
+}
+
+html, body { background: #000; }
+body {
+  font-family: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+  -webkit-touch-callout: none;
+}
+img { -webkit-user-drag: none; }
+
+.page {
+  min-height: 100%;
+  display: grid;
+  /* minmax(0, …): one column exactly as wide as the screen. With the default
+     auto column a long tile title or date (nowrap) would widen the whole
+     page past a phone's width instead of being ellipsized. */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(var(--hero-min), 1fr) auto auto;
+  grid-template-areas: "top" "hero" "dock" "foot";
+}
+
+/* ---------- header: lockup + clock ---------- */
+
+.top {
+  grid-area: top;
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  padding: var(--top-pad) var(--gutter) 0;
+}
+
+/* On a narrow phone the lockup gives way (shrinks, keeping its proportions)
+   so the clock always fits; the date may wrap under it. */
+.brand {
+  position: relative;
+  isolation: isolate;          /* the glitch copies sit behind the logo */
+  display: inline-block;
+  min-width: 0;
+  max-width: 50vw;
+  line-height: 0;
+  margin-top: calc(var(--clock) * .1);
+}
+.brand-logo {
+  display: block;
+  height: var(--logo-h);
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;         /* same box as the glitch masks (contain) */
+}
+
+.when { text-align: right; }
+.clock {
+  font-size: var(--clock);
+  font-weight: 200;
+  line-height: 1;
+  letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.clock .ampm {
+  font-size: .3em;
+  font-weight: 400;
+  letter-spacing: .08em;
+  margin-left: .35em;
+  color: var(--ink-2);
+}
+.date {
+  margin-top: calc(var(--clock) * .14);
+  font-size: clamp(12px, .3vw + 10px, 16px);
+  color: var(--ink-2);
+  letter-spacing: .02em;
+  text-wrap: balance;          /* narrow phones: "Wednesday, / September 30" */
+}
+
+/* ---------- hero: the car ---------- */
+
+.hero {
+  grid-area: hero;
+  position: relative;
+  z-index: 1;
+  min-height: 0;
+  overflow: hidden;
+  margin-bottom: calc(-1 * var(--floor));
+  pointer-events: none;
+  /* Read by launcher.js (img mask) and hero.js (shader), so the plain photo
+     and the canvas always agree:
+     --hero-feather  edge fade of the photo, × its shorter side. A safety
+                     net: the photo's own background is black already.
+     --hero-zoom     the photo is contain-fitted into a box this many times
+                     wider than the hero (still never taller). 1 = plain
+                     contain; portrait screens crop the photo's black sides
+                     to get a bigger car. */
+  --hero-feather: .012;
+  --hero-zoom: 1;
+}
+
+/* The plain photo: invisible until hero.js has had ~2 s to take over; shown
+   at once when the hero is "static" (no WebGL, ?hero=img, reduced motion). */
+.hero-img {
+  position: absolute;
+  top: 0;
+  left: calc(50% - 50% * var(--hero-zoom));
+  width: calc(100% * var(--hero-zoom));
+  height: 100%;
+  object-fit: contain;
+  object-position: 50% 50%;
+  opacity: 0;
+  animation: hero-photo-in .6s ease 2s forwards;
+}
+.hero.static .hero-img { animation: hero-photo-in .35s ease forwards; }
+@keyframes hero-photo-in { to { opacity: 1; } }
+/* No photo at all: never let the browser draw its broken-image frame. */
+.hero.no-photo .hero-img { visibility: hidden; }
+
+/* hero.js's canvas, same box, same contain rect for the photo. */
+.hero-gl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0;
+  transition: opacity .45s ease;
+}
+.hero.gl .hero-gl { opacity: 1; }
+.hero.gl .hero-img { visibility: hidden; transition: visibility 0s linear .45s; }
+/* .cut: hero.js boots from black because the photo has not been shown yet.
+   Switch to the canvas at once and cancel the photo's pending 2 s fade-in,
+   so the photo cannot ghost in under the glitch-in when hero.js is ready
+   just before the 2 s mark. */
+.hero.gl.cut .hero-gl { transition: none; }
+.hero.gl.cut .hero-img { visibility: hidden; transition: none; animation: none; }
+
+/* ---------- dock: app tiles ---------- */
+
+.dock {
+  --cols: 4;                  /* launcher.js sets the real count (balanced rows) */
+  grid-area: dock;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: flex-end;
+  gap: var(--gap);
+  min-height: var(--tile-h);
+  padding: 0 var(--gutter);
+}
+
+.tile {
+  flex: 0 0 calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols));
+  max-width: var(--tile-max);
+  min-width: 0;
+  min-height: var(--tile-h);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 20px 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--tile-bg);
+  color: var(--ink);
+  text-decoration: none;
+  transition: transform .12s ease, background-color .12s ease, border-color .12s ease;
+}
+.tile:active {
+  transform: scale(.982);
+  background: var(--tile-bg-down);
+  border-color: var(--line-strong);
+}
+.tile:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+
+.tile-icon {
+  flex: none;
+  width: var(--icon);
+  height: var(--icon);
+}
+.tile-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.tile-title,
+.tile-sub,
+.badge {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tile-title {
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -.005em;
+}
+.tile-sub {
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--ink-2);
+}
+
+.badge {
+  display: block;             /* not flex: text-overflow needs a block */
+  margin-top: 3px;
+  font-size: 13px;
+  line-height: 1.3;
+  color: #b9bcc3;
+}
+.badge::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 7px 0 0;
+  vertical-align: .08em;
+  border-radius: 50%;
+  background: #5b5e66;
+}
+.badge:empty { visibility: hidden; }
+.badge.ok::before { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+.badge.warn::before { background: var(--warn); }
+.badge.off::before { background: var(--danger); }
+
+.empty {
+  align-self: center;
+  padding: 18px 24px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--tile-bg);
+  color: var(--ink-2);
+  font-size: 16px;
+  text-align: center;
+}
+
+/* ---------- footer: host name (debugging aid) ---------- */
+
+.foot {
+  grid-area: foot;
+  position: relative;
+  z-index: 2;
+  padding: 10px var(--gutter) 12px;
+  text-align: right;
+  font-size: 11px;
+  line-height: 13px;
+  letter-spacing: .04em;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- lockup glitch, in step with hero.js bursts ----------
+ * launcher.js adds .glitching for the burst's duration (--gd) on every
+ * 'mx-glitch' event. Two copies of the lockup (CSS masks, so they follow
+ * whatever shape and aspect ratio mazix-logo.svg has) peek out behind it in
+ * cyan and the brand colour, sliced by clip-path; steps() makes it jump
+ * instead of glide. --gk scales the offsets with the burst's strength. */
+.brand::before,
+.brand::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0;
+  pointer-events: none;
+  -webkit-mask: url(/mx/icons/mazix-logo.svg) center / contain no-repeat;
+  mask: url(/mx/icons/mazix-logo.svg) center / contain no-repeat;
+}
+.brand::before { background: var(--glitch-cyan); }
+.brand::after { background: var(--brand); }
+.brand.glitching::before { animation: brand-split-a var(--gd, 300ms) steps(1, end) both; }
+.brand.glitching::after { animation: brand-split-b var(--gd, 300ms) steps(1, end) both; }
+.brand.glitching .brand-logo { animation: brand-jolt var(--gd, 300ms) steps(1, end) both; }
+
+@keyframes brand-split-a {
+  0%   { opacity: 1; transform: translate(calc(var(--gk, 1) * -4px), 0); clip-path: inset(0 0 52% 0); }
+  14%  { transform: translate(calc(var(--gk, 1) * 3px), 0); clip-path: inset(48% 0 14% 0); }
+  29%  { transform: translate(calc(var(--gk, 1) * -6px), calc(var(--gk, 1) * 1px)); clip-path: inset(72% 0 0 0); }
+  43%  { transform: translate(calc(var(--gk, 1) * -2px), 0); clip-path: inset(8% 0 60% 0); }
+  57%  { transform: translate(calc(var(--gk, 1) * 5px), 0); clip-path: inset(30% 0 36% 0); }
+  71%  { opacity: 0; }
+  86%  { opacity: 1; transform: translate(calc(var(--gk, 1) * -3px), 0); clip-path: inset(0 0 0 0); }
+  100% { opacity: 0; transform: none; clip-path: inset(0 0 0 0); }
+}
+@keyframes brand-split-b {
+  0%   { opacity: 1; transform: translate(calc(var(--gk, 1) * 4px), 0); clip-path: inset(40% 0 22% 0); }
+  14%  { transform: translate(calc(var(--gk, 1) * -5px), 0); clip-path: inset(0 0 64% 0); }
+  29%  { transform: translate(calc(var(--gk, 1) * 2px), 0); clip-path: inset(56% 0 10% 0); }
+  43%  { opacity: 0; }
+  57%  { opacity: 1; transform: translate(calc(var(--gk, 1) * 6px), 0); clip-path: inset(18% 0 44% 0); }
+  71%  { transform: translate(calc(var(--gk, 1) * -4px), 0); clip-path: inset(64% 0 0 0); }
+  86%  { transform: translate(calc(var(--gk, 1) * 3px), 0); clip-path: inset(0 0 0 0); }
+  100% { opacity: 0; transform: none; clip-path: inset(0 0 0 0); }
+}
+@keyframes brand-jolt {
+  0%   { transform: translate(calc(var(--gk, 1) * 2px), 0); }
+  29%  { transform: translate(calc(var(--gk, 1) * -2px), 0); }
+  57%  { transform: none; }
+  71%  { transform: translate(calc(var(--gk, 1) * 1px), 0); }
+  100% { transform: none; }
+}
+
+/* ---------- smaller screens ---------- */
+
+@media (max-width: 1400px), (max-height: 860px) {
+  :root { --tile-h: 92px; --icon: 44px; }
+  .tile { padding: 12px 14px 12px 14px; gap: 13px; }
+  .tile-title { font-size: 18px; }
+  .tile-sub { font-size: 13px; }
+}
+
+/* hero-car.webp is a wide 3/4 view with ~8.5% black on each side: zoom only
+   eats that margin, never the car. Re-check this if the photo changes. */
+@media (orientation: portrait) {
+  .hero { --hero-zoom: 1.12; }
+}
+
+/* Short landscape screens (a phone on its side): one compact row of tiles. */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root {
+    --tile-h: 64px;
+    --tile-min: 170px;
+    --icon: 34px;
+    --floor: 20px;
+    --hero-min: 120px;
+    --clock: 34px;
+    --logo-h: 26px;
+    --top-pad: 14px;
+  }
+  .tile { padding: 10px 12px; gap: 10px; border-radius: 12px; }
+  .tile-title { font-size: 15px; }
+  .tile-sub { display: none; }
+  .badge { font-size: 12px; margin-top: 1px; }
+  .foot { padding: 6px var(--gutter) 8px; }
+}
+
+/* Phones (portrait): header, hero, then a 2-column grid of upright tiles. */
+@media (max-width: 640px) {
+  :root {
+    --tile-h: 64px;
+    --tile-min: 128px;        /* two columns down to 320 px wide phones */
+    --icon: 40px;
+    --floor: 0px;
+    --hero-min: 180px;
+    --clock: 38px;
+    --logo-h: 24px;
+  }
+  .top { gap: 12px; }
+  .tile {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px;
+    border-radius: 14px;
+  }
+  .tile-text { width: 100%; }
+  .tile-title { font-size: 17px; }
+  .tile-sub { font-size: 13px; }
+  .badge { font-size: 12px; }
+  .foot { text-align: center; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile { transition: none; }
+  .brand.glitching::before,
+  .brand.glitching::after,
+  .brand.glitching .brand-logo { animation: none; }
+}

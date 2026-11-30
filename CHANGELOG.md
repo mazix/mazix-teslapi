@@ -6,6 +6,87 @@ marked **live-only** were applied to the running Pi but not committed to
 the repo (yet) — they're either user-specific (Turkish keyboard layout)
 or out-of-scope tweaks (mate-polkit duplicate suppression).
 
+## 2026-11-29 — Launcher: white Model Y hero, three.js glitch, flat logo (v0.6)
+
+The launcher's grid of big cards on a blue-grey gradient becomes a black,
+Tesla-style home screen: a white Model Y as the centrepiece, the apps as a
+dock standing on its floor, and every few seconds a short digital glitch
+drawn with three.js. Everything is served by the Pi itself, so it works on
+a hotspot without internet.
+
+### Added
+- **Hero** (`web/launcher/hero.js`, `hero-car.webp`): a white Model Y
+  Performance (3/4 front view) cut out of its white studio background and
+  set on a dark studio floor — soft light pool, contact shadow, a faint
+  reflection, and the glass darkened so no studio white shows through the
+  windows (paint, wheels and lights untouched). Lossless WebP, ~245 KB,
+  pure black edges. Drawn by three.js (core only: one full-screen shader pass) at
+  exactly the spot where the plain photo sits. Every 5–12 s a 120–600 ms
+  burst of 1–3 stutters (slices sliding sideways, RGB split, blocky
+  "datamosh" rectangles, scanlines and noise, a thin tear across the whole
+  screen, 1–3 px frame jitter) that jumps at 12–24 Hz instead of animating
+  smoothly; about one burst in six is a strong one. On load the car
+  glitches in from black. The header logo glitches along with each burst
+  (CSS, driven by a `mx-glitch` event). Timings and odds are constants at
+  the top of `hero.js`.
+  - Power: frames are rendered only during a burst. At rest the last clean
+    frame stays on screen with no animation loop, and nothing runs while
+    the page is hidden. `prefers-reduced-motion` gets the still photo and
+    never loads three.js.
+  - Progressive enhancement: the page starts as a plain `<img>`. Without
+    three.js, WebGL2 or the photo, or after a lost GPU context, it is just
+    a still photo; tiles, clock and badges never depend on the hero.
+  - GPU check: before the canvas is ever shown, the clean frame is drawn
+    off-screen and a few pixels are read back. If the GPU renders the photo
+    black (it ran fine on SwiftShader and the Pi's V3D but showed no car on
+    Apple devices in the first test), the plain photo stays.
+  - Diagnostics: the page reports how the hero came up (WebGL or photo, GPU
+    name, read-back luma, and 6 s later whether the car is visible) as a
+    GET to `/mx/diag`, which nginx answers with 204. The car's browser has
+    no devtools; `grep /mx/diag /var/log/nginx/access.log` shows what
+    happened there.
+  - Debug hooks: `?glitch=off`, `?glitch=0.8&seed=3` (one frozen glitch
+    frame), `?hero=img` (still photo), `window.mxHero` (`burst(ms,
+    strength)`, `boot()`, `stats.frames`).
+- **three.js r187** vendored in `web/vendor/three/` (MIT, `LICENSE`
+  included): `three.module.min.js` + `three.core.min.js`, the npm
+  package's own builds minified with terser (upstream no longer ships
+  minified files; the recipe and hashes are in `README.txt`). The launcher
+  maps `three` to it with an import map — no CDN.
+- **Inter** (SIL OFL, `web/vendor/inter/`, Latin + Latin Extended for
+  Turkish, 133 KB) for the launcher, so the thin clock looks the same in
+  the car and on phones.
+- **Flat logo** — the "blade X": a forward-leaning X whose white blade
+  passes over the red one (`#ff2a3d`, also the launcher's `--brand` in
+  `mx.css`) through a narrow cut. Solid colours only:
+  `web/icons/mazix-logo.svg` (horizontal lockup, launcher header; the
+  wordmark is Archivo Expanded, SIL OFL 1.1, outlined to paths, with a
+  custom slanted X), `web/icons/mazix-glyph.svg` (the bare mark) and a new
+  `web/icons/mazix.svg` (app icon / favicon).
+
+### Changed
+- **Launcher layout**: pure black page; logo top-left, a large thin clock
+  and the date (English / Turkish) top-right; the photo fills the middle;
+  the tiles are compact dark cards in a dock along the bottom, on the
+  photo's floor — one row when they fit, balanced rows for more (8 → 4 + 4),
+  2 columns on phones. Same tile registry, order, texts and 4-second status
+  badges as before; badge polling now pauses while the page is hidden. The
+  host name stays, in small print at the bottom.
+- **Module 15** deploys every file of `web/launcher/` (not only
+  `index.html` and `launcher.js`), the whole `web/vendor/` directory (like
+  `common/`) and the new `mazix-logo` / `mazix-glyph` icons.
+- **nginx** (`snippets/mazix-app.conf`): gzip for CSS, JavaScript, SVG and
+  JSON under `/mx/` — three.js crosses the hotspot as ~230 KB instead of
+  ~770 KB.
+
+### Upgrading an existing Pi
+```bash
+git pull
+./install.sh 15-gateway
+```
+Then reload the launcher in the car; no cache clearing needed (`/mx/` is
+served with `Cache-Control: no-cache`).
+
 ## 2026-11-29 — Settings move into the launcher (v0.5)
 
 The Tk "maziX TeslaPI Settings" window only existed on the Pi's own

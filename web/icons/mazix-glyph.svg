@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 107.9 100" width="107.9" height="100">
+  <!-- maziX "blade X" glyph for dark backgrounds. Flat fills only. -->
+  <path fill="#ff2a3d" d="M67.6 56.2 89.6 100 68.3 100 54.4 72.3ZM39.6 0 53.4 27.7 40.2 43.8 18.3 0Z"/>
+  <path fill="#fff" d="M107.9 0 25.9 100 0 100 82 0Z"/>
+</svg>

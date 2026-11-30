@@ -20,8 +20,10 @@ remote desktop.
   Access check (see [docs/troubleshooting.md](docs/troubleshooting.md)).
 - **iPhone Personal Hotspot over USB** as upstream — TTL rewritten to 65 so
   your carrier sees TTL=64 (looks native to the iPhone).
-- **Home launcher** at `https://your.domain` — big touch tiles for CarPlay,
-  HDMI and the desktop, served by a small nginx gateway (module 15) that
+- **Home launcher** at `https://your.domain` — a black, Tesla-style home
+  screen: a white Model Y that glitches now and then (three.js, served by the
+  Pi — no internet needed) above a dock of touch tiles for CarPlay, HDMI, the
+  desktop and Settings. Served by a small nginx gateway (module 15) that
   sits behind the 443 redirect (80→443 redirector for browsers that try
   HTTP first).
 - **CarPlay / Android Auto in the car's browser** (module 17) — the
@@ -231,6 +233,17 @@ disclaim liability for how, where and when you use it.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+Third-party files keep their own licences:
+
+- `web/vendor/three/` — three.js r187, MIT, © three.js authors
+  ([LICENSE](web/vendor/three/LICENSE)).
+- `web/vendor/inter/` — Inter, SIL Open Font License 1.1
+  ([OFL.txt](web/vendor/inter/OFL.txt)); not covered by the MIT licence above.
+- The logo wordmark in `web/icons/mazix-logo.svg` is outlined from Archivo
+  Expanded (SIL OFL 1.1).
+- `web/launcher/hero.js` uses Dave Hoskins' "Hash without Sine" functions
+  (MIT, © 2014 David Hoskins).
 
 ## A note on the carrier-bypass
 

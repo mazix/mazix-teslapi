@@ -47,12 +47,19 @@ fi
 
 log "Deploying launcher + Settings page → $WEB_ROOT"
 sudo install -d -m 0755 "$WEB_ROOT" "$WEB_ROOT/tiles" "$WEB_ROOT/icons"
-sudo rm -rf "$WEB_ROOT/common" "$WEB_ROOT/settings"
+# vendor/ = third-party files served locally (three.js, Inter font): the car
+# may have no internet, so nothing comes from a CDN.
+sudo rm -rf "$WEB_ROOT/common" "$WEB_ROOT/settings" "$WEB_ROOT/vendor"
 sudo cp -r "$PROJECT_ROOT/web/common" "$WEB_ROOT/common"
 sudo cp -r "$PROJECT_ROOT/web/settings" "$WEB_ROOT/settings"
-sudo install -m 0644 "$PROJECT_ROOT/web/launcher/index.html" "$WEB_ROOT/index.html"
-sudo install -m 0644 "$PROJECT_ROOT/web/launcher/launcher.js" "$WEB_ROOT/launcher.js"
-for icon in desktop mazix settings; do
+sudo cp -r "$PROJECT_ROOT/web/vendor" "$WEB_ROOT/vendor"
+# Every file of web/launcher/ (page, scripts, styles, hero photo) goes to the
+# web root itself: the launcher is /mx/.
+for f in "$PROJECT_ROOT"/web/launcher/*; do
+  [[ -f "$f" ]] || continue
+  sudo install -m 0644 "$f" "$WEB_ROOT/$(basename "$f")"
+done
+for icon in desktop mazix mazix-logo mazix-glyph settings; do
   sudo install -m 0644 "$PROJECT_ROOT/web/icons/$icon.svg" "$WEB_ROOT/icons/$icon.svg"
 done
 sudo tee "$WEB_ROOT/tiles/95-settings.json" >/dev/null <<'EOF'

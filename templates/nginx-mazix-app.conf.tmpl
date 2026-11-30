@@ -13,6 +13,23 @@ location /mx/ {
     alias ${WEB_ROOT}/;
     index index.html;
     add_header Cache-Control "no-cache" always;
+    # Text assets go over the hotspot compressed: the vendored three.js is
+    # ~770 KB raw, ~230 KB gzipped. (Debian's nginx.conf already says
+    # "gzip on"; repeated here so this does not depend on it. Images and
+    # woff2 fonts are compressed already. text/html is always included.)
+    gzip on;
+    gzip_vary on;
+    gzip_types text/css application/javascript text/javascript image/svg+xml application/json;
+}
+
+# Launcher diagnostics: the page reports how the hero came up (WebGL or the
+# plain photo, GPU name, a pixel read-back) as a GET here. Nothing is stored
+# beyond this access-log line — the car's browser has no devtools, so
+#   grep /mx/diag /var/log/nginx/access.log
+# is how to see what happened there.
+location = /mx/diag {
+    add_header Cache-Control "no-store" always;
+    return 204;
 }
 
 # Tile registry: every module drops a JSON file here; the launcher reads

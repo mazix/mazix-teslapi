@@ -10,6 +10,7 @@
   --accent: #3aa56a;
   --warn: #f1c40f;
   --danger: #e74c3c;
+  --brand: #ff2a3d;          /* the logo's accent colour (icons/mazix*.svg); use sparingly */
   --radius: 18px;
   --tap: 64px;               /* minimum touch target on the car screen */
   color-scheme: dark;
